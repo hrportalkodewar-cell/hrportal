@@ -1,5 +1,5 @@
 import { testConnection } from './db.js';
-import { createApp } from './app.js';
+import { createApp } from './create-app.js';
 import { runDocumentReminders } from './services/document-notifications.js';
 import { publishDueAnnouncements } from './services/announcements.js';
 import { finalizeDueResignations } from './services/offboarding.js';
