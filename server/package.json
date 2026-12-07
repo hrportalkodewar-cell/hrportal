@@ -1,0 +1,18 @@
+
+{
+  "name": "hrportal-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "mysql2": "^3.12.0",
+    "nodemailer": "^10.3.1",
+    "pdfkit": "^0.20.2"
+  }
+}
