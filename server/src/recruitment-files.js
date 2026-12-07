@@ -4,18 +4,9 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from './utils.js';
+import { ensureUploadDir } from './upload-path.js';
 
-
-const UPLOAD_DIR = path.join(
-  process.env.VERCEL
-    ? '/tmp/hrportal/uploads/resumes'
-    : path.resolve(
-        path.dirname(fileURLToPath(import.meta.url)),
-        '../uploads/resumes'
-      )
-);
-
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const UPLOAD_DIR = ensureUploadDir('resumes');
 
 const ALLOWED = new Map([
   ['application/pdf', '.pdf'],

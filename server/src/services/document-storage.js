@@ -5,10 +5,9 @@ import multer from 'multer';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from '../utils.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-export const DOC_UPLOAD_DIR = path.resolve(here, '../../uploads/onboarding_docs');
+import { ensureUploadDir } from '../upload-path.js';
 
-fs.mkdirSync(DOC_UPLOAD_DIR, { recursive: true });
+export const DOC_UPLOAD_DIR = ensureUploadDir('onboarding_docs');
 
 const ALLOWED_MIMES = new Set([
   'application/pdf',

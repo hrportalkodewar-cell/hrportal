@@ -4,12 +4,9 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from './utils.js';
+import { ensureUploadDir } from './upload-path.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-
-/** Private storage — never served as static files. */
-export const RECEIPT_DIR = path.resolve(here, '../uploads/expense_receipts');
-fs.mkdirSync(RECEIPT_DIR, { recursive: true });
+export const RECEIPT_DIR = ensureUploadDir('expense_receipts');
 
 const ALLOWED = new Map([
   ['application/pdf', '.pdf'],

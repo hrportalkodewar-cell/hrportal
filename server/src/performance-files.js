@@ -5,12 +5,9 @@ import multer from 'multer';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from './utils.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+import { ensureUploadDir } from './upload-path.js';
 
-/** Private storage - never served as static files. */
-export const PERFORMANCE_FILE_DIR = path.resolve(here, '../uploads/performance_files');
-fs.mkdirSync(PERFORMANCE_FILE_DIR, { recursive: true });
-
+export const PERFORMANCE_FILE_DIR = ensureUploadDir('performance_files');
 const ALLOWED = new Map([
   ['application/pdf', '.pdf'],
   ['image/jpeg', '.jpg'],

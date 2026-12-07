@@ -16,9 +16,9 @@ import { ApiError } from '../utils.js';
  * authenticated, permission-checked API endpoint.
  */
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-export const LOCAL_DOCUMENT_DIR = path.resolve(here, '../../uploads');
-fs.mkdirSync(LOCAL_DOCUMENT_DIR, { recursive: true });
+import { ensureUploadDir } from '../upload-path.js';
+
+export const LOCAL_DOCUMENT_DIR = ensureUploadDir();
 
 const B2_KEY_ID = () => process.env.B2_KEY_ID || '';
 const B2_APPLICATION_KEY = () => process.env.B2_APPLICATION_KEY || '';
