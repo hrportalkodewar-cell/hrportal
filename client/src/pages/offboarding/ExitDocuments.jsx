@@ -63,7 +63,7 @@ export default function ExitDocuments() {
   const handleDownload = async (doc) => {
     try {
       const res = await fetch(`/api/offboarding/exit-documents/${doc.id}/pdf`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('aurora_token')}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem('aurora_token') || sessionStorage.getItem('aurora_token')}` },
       });
       if (!res.ok) throw new Error('Failed to generate exit document PDF.');
       const blob = await res.blob();

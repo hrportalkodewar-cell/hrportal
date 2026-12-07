@@ -841,14 +841,14 @@ function PayslipModal({ id, onClose }) {
               <span className="text-[12.5px] font-semibold text-brand-800">Net pay</span>
               <span className="font-display text-[19px] font-extrabold text-brand-900">{fmtMoney(slip.net_pay)}</span>
             </div>
-            <div className="mt-3 flex items-center justify-between text-[10.5px] text-slate-400">
+            {/* <div className="mt-3 flex items-center justify-between text-[10.5px] text-slate-400">
               <span>Payment: <strong className="capitalize text-slate-600">{slip.status}</strong></span>
               <span>Reference: <strong className="text-slate-600">{slip.payment_reference || '—'}</strong></span>
-            </div>
-            <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-400">
+            </div> */}
+            {/* <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-400">
               Basic pay = monthly salary ÷ weekdays in month × payable days. Weekday public holidays and approved sick/annual/personal/maternity leave count as payable. Unpaid leave and confirmed absences reduce the payable-day ratio.
-            </p>
-            <p className="mt-4 text-center text-[9.5px] text-slate-400">This is a system-generated payslip from Kodewar Technologies HR. No signature required.</p>
+            </p> */}
+            {/* <p className="mt-4 text-center text-[9.5px] text-slate-400">This is a system-generated payslip from Kodewar Technologies HR. No signature required.</p> */}
           </div>
         </div>
       )}

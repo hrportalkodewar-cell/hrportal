@@ -78,6 +78,38 @@ describe('queryWithDatabaseRetry', () => {
     expect(connection.destroy).toHaveBeenCalledOnce();
   });
 
+  it('retries an explicitly idempotent write after a temporary connection failure', async () => {
+    const failure = Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+    const broken = {
+      query: vi.fn().mockRejectedValue(failure),
+      destroy: vi.fn(),
+      release: vi.fn(),
+    };
+    const recovered = {
+      query: vi.fn().mockResolvedValue([{ affectedRows: 1 }, []]),
+      destroy: vi.fn(),
+      release: vi.fn(),
+    };
+    const db = {
+      getConnection: vi.fn()
+        .mockResolvedValueOnce(broken)
+        .mockResolvedValueOnce(recovered),
+    };
+
+    await expect(
+      queryWithDatabaseRetry(
+        'UPDATE users SET last_login = NOW() WHERE id = ?',
+        [1],
+        db,
+        2,
+        { retryWrites: true }
+      )
+    ).resolves.toEqual([{ affectedRows: 1 }, []]);
+    expect(broken.destroy).toHaveBeenCalledOnce();
+    expect(recovered.release).toHaveBeenCalledOnce();
+    expect(db.getConnection).toHaveBeenCalledTimes(2);
+  });
+
   it('does not retry locking reads that may participate in transactions', async () => {
     const failure = Object.assign(new Error('reset'), { code: 'ECONNRESET' });
     const connection = {

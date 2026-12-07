@@ -170,7 +170,7 @@ export default function OnboardingDetail() {
     try {
       const res = await fetch(`/api/onboarding/records/${id}/documents`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('aurora_token')}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem('aurora_token') || sessionStorage.getItem('aurora_token')}` },
         body: form,
       });
       const json = await res.json();

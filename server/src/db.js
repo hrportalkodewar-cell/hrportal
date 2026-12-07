@@ -79,11 +79,17 @@ const isSafeRead = (sql) =>
 const retryDelay = (attempt) => Math.random() * Math.min(1000, 100 * (2 ** attempt));
 const MAX_DATABASE_RETRIES = 3;
 
-export async function queryWithDatabaseRetry(sql, params = [], db = pool, retries = 2) {
+export async function queryWithDatabaseRetry(
+  sql,
+  params = [],
+  db = pool,
+  retries = 2,
+  { retryWrites = false } = {}
+) {
   const retryCount = Number.isInteger(retries)
     ? Math.min(MAX_DATABASE_RETRIES, Math.max(0, retries))
     : 2;
-  const maxAttempts = isSafeRead(sql) ? retryCount + 1 : 1;
+  const maxAttempts = isSafeRead(sql) || retryWrites ? retryCount + 1 : 1;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let connection;
     try {

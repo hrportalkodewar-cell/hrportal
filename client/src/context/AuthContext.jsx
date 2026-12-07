@@ -2,25 +2,41 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api } from '../lib/api';
 
 const AuthContext = createContext(null);
+const REMEMBER_SESSION_KEY = 'aurora_remember_session';
 
 const readStore = (key) => localStorage.getItem(key) || sessionStorage.getItem(key);
 const clearStore = () => {
   localStorage.removeItem('aurora_token');
   localStorage.removeItem('aurora_user');
+  localStorage.removeItem(REMEMBER_SESSION_KEY);
   sessionStorage.removeItem('aurora_token');
   sessionStorage.removeItem('aurora_user');
 };
 
+function readInitialSession() {
+  if (
+    localStorage.getItem('aurora_token')
+    && localStorage.getItem(REMEMBER_SESSION_KEY) !== 'true'
+  ) {
+    localStorage.removeItem('aurora_token');
+    localStorage.removeItem('aurora_user');
+  }
+
+  try {
+    return {
+      user: JSON.parse(readStore('aurora_user') || 'null'),
+      token: readStore('aurora_token'),
+    };
+  } catch {
+    return { user: null, token: null };
+  }
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(readStore('aurora_user') || 'null');
-    } catch {
-      return null;
-    }
-  });
-  const [token, setToken] = useState(() => readStore('aurora_token'));
-  const [booting, setBooting] = useState(Boolean(readStore('aurora_token')));
+  const [initialSession] = useState(readInitialSession);
+  const [user, setUser] = useState(initialSession.user);
+  const [token, setToken] = useState(initialSession.token);
+  const [booting, setBooting] = useState(Boolean(initialSession.token));
 
   const logout = useCallback(() => {
     clearStore();
@@ -34,6 +50,8 @@ export function AuthProvider({ children }) {
     const other = remember ? sessionStorage : localStorage;
     other.removeItem('aurora_token');
     other.removeItem('aurora_user');
+    if (remember) localStorage.setItem(REMEMBER_SESSION_KEY, 'true');
+    else localStorage.removeItem(REMEMBER_SESSION_KEY);
     store.setItem('aurora_token', data.token);
     store.setItem('aurora_user', JSON.stringify(data.user));
     setToken(data.token);

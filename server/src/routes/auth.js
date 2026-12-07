@@ -46,7 +46,13 @@ router.post(
     const ok = await bcrypt.compare(password, user.password_hash);
     if (!ok) throw new ApiError(401, 'Invalid email or password.');
 
-    await pool.query('UPDATE hrm_users SET last_login = NOW() WHERE id = ?', [user.id]);
+    await queryWithDatabaseRetry(
+      'UPDATE hrm_users SET last_login = NOW() WHERE id = ?',
+      [user.id],
+      pool,
+      2,
+      { retryWrites: true }
+    );
 
     const permissions = await permissionsForRole(user.role);
     const token = signToken(user);

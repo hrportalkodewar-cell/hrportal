@@ -124,6 +124,12 @@
 }
 
 @media print {
+  body.payslip-printing {
+    page: payslip;
+  }
+  @page payslip {
+    margin: 0;
+  }
   body.payslip-printing #root {
     display: none !important;
   }
@@ -177,6 +183,7 @@
   .payslip-print-container .print-area {
     position: static !important;
     border-radius: 0 !important;
+    padding: 14mm;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

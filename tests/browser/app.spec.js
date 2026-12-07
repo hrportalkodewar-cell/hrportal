@@ -308,6 +308,41 @@ test('login validation and rejected credentials remain on the sign-in page', asy
   await expect(page.getByText('Invalid email or password.')).toBeVisible();
 });
 
+test('login is session-only by default and legacy persistent sessions require a fresh sign-in', async ({ page }) => {
+  await mockApi(page, 'hr');
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('test-legacy-session-seeded')) {
+      localStorage.setItem('aurora_token', 'legacy-persistent-token');
+      localStorage.setItem('aurora_user', JSON.stringify({ role: 'super_admin', name: 'Old Session' }));
+      localStorage.setItem('test-legacy-session-seeded', 'true');
+    }
+  });
+
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(() => localStorage.getItem('aurora_token'))).toBeNull();
+
+  await expect(page.getByLabel('Keep me signed in')).not.toBeChecked();
+  await signIn(page, 'hr');
+  expect(await page.evaluate(() => sessionStorage.getItem('aurora_token'))).toBe('browser-only-token');
+  expect(await page.evaluate(() => localStorage.getItem('aurora_token'))).toBeNull();
+
+  const context = page.context();
+  await page.close();
+  const reopenedPage = await context.newPage();
+  await reopenedPage.goto('/');
+  await expect(reopenedPage).toHaveURL(/\/login$/);
+
+  await mockApi(reopenedPage, 'hr');
+  await reopenedPage.getByLabel('Keep me signed in').check();
+  await reopenedPage.getByPlaceholder('you@company.com').fill('hr@example.test');
+  await reopenedPage.getByPlaceholder('Enter your password').fill('browser-test-password');
+  await reopenedPage.getByRole('button', { name: 'Sign in to workspace' }).click();
+  await expect(reopenedPage).toHaveURL('/');
+  expect(await reopenedPage.evaluate(() => localStorage.getItem('aurora_token'))).toBe('browser-only-token');
+  expect(await reopenedPage.evaluate(() => sessionStorage.getItem('aurora_token'))).toBeNull();
+});
+
 test('Add Employee validates fields, controls salary changes, and submits normalized values', async ({ page }) => {
   let submittedEmployee;
   await mockApi(page, 'hr', {

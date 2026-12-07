@@ -88,7 +88,7 @@ export default function RecruitmentOfferDetail() {
   const handleDownloadPdf = async () => {
     try {
       const res = await fetch(`/api/recruitment/offers/${id}/pdf`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('aurora_token')}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem('aurora_token') || sessionStorage.getItem('aurora_token')}` },
       });
       if (!res.ok) throw new Error('Failed to generate PDF');
       const blob = await res.blob();

@@ -419,6 +419,8 @@ The same permission system drives both the **sidebar navigation** and the **API 
 
 The demo accounts below are created by `npm run seed` and are for **local development only**. Never use them in production.
 
+Sign-in is limited to the current browser session by default. Select **Keep me signed in** to persist the session across browser restarts.
+
 ### 5.1 Super Admin — Amelia Hart
 
 `admin@aurorahr.com` · `admin123`
@@ -777,7 +779,7 @@ DB_ADMIN_USER=... DB_ADMIN_PASSWORD=... npm run migrate:helpdesk
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Run API and Vite dev server together |
+| `npm run dev` | Run API and Vite together; stop both when either exits |
 | `npm run dev:api` | API only (`node --watch`) |
 | `npm run dev:web` | Frontend only |
 | `npm test` | API tests + fixture-backed browser tests |
