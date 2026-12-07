@@ -7,60 +7,43 @@ import pool from './db.js';
 const PORT = Number(process.env.PORT) || 4001;
 const app = createApp();
 
-function scheduleDocumentReminders() {
-  const run = () => runDocumentReminders().catch((err) => console.error('Document reminder job failed:', err.message));
-  // Give the server time to finish booting, then run twice a day.
-  setTimeout(run, 30_000).unref?.();
-  setInterval(run, 12 * 60 * 60 * 1000).unref?.();
-}
-
-function scheduleAnnouncementPublisher() {
-  const run = () => publishDueAnnouncements().catch((err) => console.error('Announcement publish job failed:', err.message));
-  // Scheduled notices normally publish on the next request; this keeps them on time.
-  setTimeout(run, 15_000).unref?.();
-  setInterval(run, 60_000).unref?.();
+function scheduleJob(name, job, initialDelay, interval) {
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await job();
+    } catch (err) {
+      console.error(`${name} job failed:`, err.message);
+    } finally {
+      running = false;
+    }
+  };
+  setTimeout(run, initialDelay).unref?.();
+  setInterval(run, interval).unref?.();
 }
 
 function scheduleOffboardingFinalizer() {
-  const run = () => finalizeDueResignations().catch((err) =>
-    console.error('Offboarding finalization job failed:', err.message)
-  );
-  run();
-  setInterval(run, 60 * 60 * 1000).unref?.();
+  scheduleJob('Offboarding finalization', finalizeDueResignations, 0, 60 * 60 * 1000);
 }
 
-let retries = 5;
-let server;
-while (retries > 0) {
-  try {
-    const info = await testConnection();
-    console.log(`✓ Database connected — TiDB ${info.version}`);
-    server = app.listen(PORT, () => {
-      console.log(`✓ Aurora HR API running at http://localhost:${PORT}`);
-      scheduleDocumentReminders();
-      scheduleAnnouncementPublisher();
-      scheduleOffboardingFinalizer();
-    });
-    break;
-  } catch (err) {
-    retries -= 1;
-    console.error(`✗ Database connection attempt failed (${err.message}). Retries left: ${retries}`);
-    if (retries === 0) {
-      console.error('✗ Exhausted database connection attempts. Exiting.');
-      process.exit(1);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-  }
+const server = app.listen(PORT, () => {
+  console.log(`✓ Aurora HR API running at http://localhost:${PORT}`);
+  scheduleJob('Document reminder', runDocumentReminders, 30_000, 12 * 60 * 60 * 1000);
+  scheduleJob('Announcement publish', publishDueAnnouncements, 15_000, 60_000);
+  scheduleOffboardingFinalizer();
+  testConnection()
+    .then((info) => console.log(`✓ Database connected — TiDB ${info.version}`))
+    .catch((err) => console.error(`Database startup probe failed; API remains available: ${err.message}`));
+});
 
-  async function gracefulShutdown(signal) {
-    console.log(`${signal} received — shutting down gracefully.`);
-    if (server) {
-      await new Promise((resolve) => server.close(resolve));
-    }
-    await pool.end();
-    process.exit(0);
-  }
-
-  process.once('SIGTERM', () => gracefulShutdown('SIGTERM').catch(() => process.exit(1)));
-  process.once('SIGINT', () => gracefulShutdown('SIGINT').catch(() => process.exit(1)));
+async function gracefulShutdown(signal) {
+  console.log(`${signal} received — shutting down gracefully.`);
+  await new Promise((resolve) => server.close(resolve));
+  await pool.end();
+  process.exit(0);
 }
+
+process.once('SIGTERM', () => gracefulShutdown('SIGTERM').catch(() => process.exit(1)));
+process.once('SIGINT', () => gracefulShutdown('SIGINT').catch(() => process.exit(1)));

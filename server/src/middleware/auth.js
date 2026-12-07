@@ -1,21 +1,7 @@
 import jwt from 'jsonwebtoken';
-import pool from '../db.js';
+import { queryWithDatabaseRetry } from '../db.js';
 import { ApiError, isTemporaryDatabaseError } from '../utils.js';
 import { PERMISSION_KEYS } from '../permissions.js';
-
-async function queryWithDatabaseRetry(sql, params, db = pool, retries = 1) {
-  let lastError;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      return await db.query(sql, params);
-    } catch (err) {
-      lastError = err;
-      if (!isTemporaryDatabaseError(err) || attempt === retries) throw err;
-      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
-    }
-  }
-  throw lastError;
-}
 
 /**
  * Verify the JWT, then reload the account so role/permission changes and
@@ -37,8 +23,7 @@ export async function authenticate(req, res, next) {
     const [rows] = await queryWithDatabaseRetry(
       `SELECT id, name, email, role, employee_id, avatar_color, is_active, last_login
        FROM hrm_users WHERE id = ? LIMIT 1`,
-      [decoded.id],
-      pool
+      [decoded.id]
     );
     const account = rows[0];
     if (!account) return next(new ApiError(401, 'Your account no longer exists.'));
@@ -51,8 +36,7 @@ export async function authenticate(req, res, next) {
     } else {
       const [permRows] = await queryWithDatabaseRetry(
         'SELECT permission FROM hrm_role_permissions WHERE role = ?',
-        [account.role],
-        pool
+        [account.role]
       );
       permissions = permRows.map((p) => p.permission);
     }

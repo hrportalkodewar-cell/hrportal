@@ -1,4 +1,4 @@
-import pool from '../db.js';
+import pool, { queryWithDatabaseRetry } from '../db.js';
 import { ApiError } from '../utils.js';
 
 /**
@@ -184,7 +184,7 @@ export function audienceClause(announcement, alias = 'e') {
 
 export async function targetEmployees(announcement) {
   const audience = audienceClause(announcement);
-  const [rows] = await pool.query(
+  const [rows] = await queryWithDatabaseRetry(
     `SELECT e.id, e.first_name, e.last_name, e.employee_code, e.email, e.status,
             d.id AS department_id, d.name AS department_name,
             a.acknowledged_at, a.acknowledged_by, u.name AS acknowledged_by_name
@@ -210,7 +210,7 @@ export async function isAnnouncementTargeted(announcement, employeeId, role = nu
     const mask = Number(announcement.department_id) || 0;
     let effectiveRole = role;
     if (!effectiveRole) {
-      const [[user]] = await pool.query(
+      const [[user]] = await queryWithDatabaseRetry(
         'SELECT role FROM hrm_users WHERE employee_id = ? AND is_active = 1 LIMIT 1',
         [employeeId]
       );
@@ -219,7 +219,7 @@ export async function isAnnouncementTargeted(announcement, employeeId, role = nu
     return Boolean(effectiveRole) && (mask & roleBit(effectiveRole)) !== 0;
   }
   if (announcement.audience !== 'department') return false;
-  const [[employee]] = await pool.query(
+  const [[employee]] = await queryWithDatabaseRetry(
     'SELECT id, department_id, status FROM hrm_employees WHERE id = ? LIMIT 1',
     [employeeId]
   );
@@ -229,7 +229,7 @@ export async function isAnnouncementTargeted(announcement, employeeId, role = nu
 /** Employees (with active user accounts) who should receive the notification. */
 async function notificationRecipients(announcement) {
   const audience = audienceClause(announcement);
-  const [rows] = await pool.query(
+  const [rows] = await queryWithDatabaseRetry(
     `SELECT DISTINCT u.id AS user_id
      FROM hrm_employees e
      JOIN hrm_users u ON u.employee_id = e.id AND u.is_active = 1
@@ -280,7 +280,7 @@ export async function publishDueAnnouncements() {
   let published = 0;
   let notified = 0;
   const now = sqlDateTime();
-  const [due] = await pool.query(
+  const [due] = await queryWithDatabaseRetry(
     `SELECT id FROM announcements
      WHERE status = 'scheduled' AND publish_at IS NOT NULL AND publish_at <= ?
      ORDER BY publish_at ASC LIMIT 200`,
@@ -296,7 +296,7 @@ export async function publishDueAnnouncements() {
     );
     if (!result.affectedRows) continue;
     published += 1;
-    const [[announcement]] = await pool.query('SELECT * FROM announcements WHERE id = ? LIMIT 1', [row.id]);
+    const [[announcement]] = await queryWithDatabaseRetry('SELECT * FROM announcements WHERE id = ? LIMIT 1', [row.id]);
     if (announcement) notified += await notifyAnnouncement(announcement);
   }
 

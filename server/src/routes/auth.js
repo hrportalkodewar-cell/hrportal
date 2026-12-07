@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import pool from '../db.js';
+import pool, { queryWithDatabaseRetry } from '../db.js';
 import { asyncHandler, ApiError } from '../utils.js';
 import { authenticate, signToken } from '../middleware/auth.js';
 import { PERMISSION_KEYS, ROLE_LABELS } from '../permissions.js';
@@ -22,7 +22,7 @@ const publicUser = (u, permissions = []) => ({
 
 async function permissionsForRole(role) {
   if (role === 'super_admin') return [...PERMISSION_KEYS];
-  const [rows] = await pool.query(
+  const [rows] = await queryWithDatabaseRetry(
     'SELECT permission FROM hrm_role_permissions WHERE role = ?',
     [role]
   );
@@ -35,7 +35,7 @@ router.post(
     const { email, password } = req.body || {};
     if (!email || !password) throw new ApiError(400, 'Email and password are required.');
 
-    const [rows] = await pool.query('SELECT * FROM hrm_users WHERE email = ? LIMIT 1', [
+    const [rows] = await queryWithDatabaseRetry('SELECT * FROM hrm_users WHERE email = ? LIMIT 1', [
       String(email).trim().toLowerCase(),
     ]);
     const user = rows[0];
@@ -58,7 +58,7 @@ router.get(
   '/me',
   authenticate,
   asyncHandler(async (req, res) => {
-    const [rows] = await pool.query(
+    const [rows] = await queryWithDatabaseRetry(
       `SELECT u.*, e.employee_code, e.designation, e.join_date, e.department_id,
               e.email AS employee_email, e.salary, e.father_name, e.mother_name,
               e.emergency_contact_number,
@@ -268,7 +268,7 @@ router.patch(
     if (!currentPassword || !newPassword) throw new ApiError(400, 'Both passwords are required.');
     if (String(newPassword).length < 8) throw new ApiError(400, 'New password must be at least 8 characters.');
 
-    const [rows] = await pool.query('SELECT password_hash FROM hrm_users WHERE id = ?', [req.user.id]);
+    const [rows] = await queryWithDatabaseRetry('SELECT password_hash FROM hrm_users WHERE id = ?', [req.user.id]);
     const ok = await bcrypt.compare(currentPassword, rows[0].password_hash);
     if (!ok) throw new ApiError(400, 'Your current password is incorrect.');
 

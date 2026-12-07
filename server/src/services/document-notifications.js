@@ -1,4 +1,4 @@
-import pool from '../db.js';
+import pool, { queryWithDatabaseRetry } from '../db.js';
 import { isoDate } from '../utils.js';
 import {
   computeMissingDocuments,
@@ -28,7 +28,7 @@ export async function notifyUser(userId, { category = 'document', permission = '
 
 export async function notifyEmployee(employeeId, payload) {
   if (!employeeId) return 0;
-  const [users] = await pool.query(
+  const [users] = await queryWithDatabaseRetry(
     'SELECT id FROM hrm_users WHERE employee_id = ? AND is_active = 1',
     [employeeId]
   );
@@ -40,7 +40,7 @@ export async function notifyEmployee(employeeId, payload) {
 }
 
 export async function notifyDocumentVerifiers(payload) {
-  const [users] = await pool.query(
+  const [users] = await queryWithDatabaseRetry(
     `SELECT DISTINCT u.id
      FROM hrm_users u
      JOIN hrm_role_permissions rp ON rp.role = u.role AND rp.permission = 'documents.verify'
@@ -83,7 +83,7 @@ export async function runDocumentReminders({ actorUserId = null } = {}) {
   let missingSent = 0;
 
   if (settingFlag(settings.notify_employee)) {
-    const [documents] = await pool.query(
+    const [documents] = await queryWithDatabaseRetry(
       `SELECT d.id, d.employee_id, d.name, d.expiry_date, d.status,
               e.first_name, e.last_name
        FROM employee_documents d

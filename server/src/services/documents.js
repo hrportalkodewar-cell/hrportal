@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import pool from '../db.js';
+import { queryWithDatabaseRetry } from '../db.js';
 import { ApiError, isoDate } from '../utils.js';
 
 /**
@@ -48,14 +48,14 @@ export const DOCUMENT_DEFAULT_SETTINGS = {
 };
 
 export async function getDocumentSettings() {
-  const [rows] = await pool.query('SELECT setting_key, setting_value FROM document_settings');
+  const [rows] = await queryWithDatabaseRetry('SELECT setting_key, setting_value FROM document_settings');
   return { ...DOCUMENT_DEFAULT_SETTINGS, ...Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value])) };
 }
 
 export const settingFlag = (value) => String(value ?? '0') === '1' || value === true;
 
 export async function getCategoryMap() {
-  const [rows] = await pool.query('SELECT * FROM document_categories ORDER BY sort_order ASC, name ASC');
+  const [rows] = await queryWithDatabaseRetry('SELECT * FROM document_categories ORDER BY sort_order ASC, name ASC');
   const byId = new Map();
   const bySlug = new Map();
   for (const row of rows) {
@@ -81,7 +81,7 @@ export async function getCategoryDocumentCounts(categories = null) {
     counts.set(id, (counts.get(id) || 0) + Number(amount || 0));
   };
 
-  const [canonical] = await pool.query(
+  const [canonical] = await queryWithDatabaseRetry(
     'SELECT category_id, COUNT(*) AS total FROM employee_documents GROUP BY category_id'
   );
   for (const row of canonical) {
@@ -89,7 +89,7 @@ export async function getCategoryDocumentCounts(categories = null) {
     counts.set(id, (counts.get(id) || 0) + Number(row.total));
   }
 
-  const [onboarding] = await pool.query(
+  const [onboarding] = await queryWithDatabaseRetry(
     `SELECT od.doc_type, COUNT(*) AS total
      FROM onboarding_documents od
      JOIN onboarding_records obr ON obr.id = od.onboarding_id
@@ -98,7 +98,7 @@ export async function getCategoryDocumentCounts(categories = null) {
   );
   for (const row of onboarding) add(ONBOARDING_CATEGORY_SLUG[row.doc_type] || 'other', row.total);
 
-  const [exit] = await pool.query(
+  const [exit] = await queryWithDatabaseRetry(
     'SELECT doc_type, COUNT(*) AS total FROM employee_exit_documents GROUP BY doc_type'
   );
   for (const row of exit) add(EXIT_CATEGORY_SLUG[row.doc_type] || 'other', row.total);
@@ -362,7 +362,7 @@ export async function listAllDocuments(req, filters = {}, { ownEmployeeId = null
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-  const [canonicalRows] = await pool.query(`${CANONICAL_BASE} ${clause}`, params);
+  const [canonicalRows] = await queryWithDatabaseRetry(`${CANONICAL_BASE} ${clause}`, params);
   const includeCanonical = !filters.source || filters.source === 'documents' || filters.source === 'upload';
   const documents = includeCanonical ? canonicalRows.map((row) => normalizeCanonical(row, cat)) : [];
 
@@ -383,7 +383,7 @@ export async function listAllDocuments(req, filters = {}, { ownEmployeeId = null
       onbParams.push(Number(filters.departmentId));
     }
     const onbClause = onbWhere.length ? ` AND ${onbWhere.join(' AND ')}` : '';
-    const [onbRows] = await pool.query(
+    const [onbRows] = await queryWithDatabaseRetry(
       `${ONBOARDING_BASE}${onbClause} ORDER BY od.uploaded_at DESC LIMIT 500`,
       onbParams
     );
@@ -409,7 +409,7 @@ export async function listAllDocuments(req, filters = {}, { ownEmployeeId = null
       exitParams.push(Number(filters.departmentId));
     }
     const exitClause = exitWhere.length ? ` WHERE ${exitWhere.join(' AND ')}` : '';
-    const [exitRows] = await pool.query(
+    const [exitRows] = await queryWithDatabaseRetry(
       `${EXIT_BASE}${exitClause} ORDER BY eed.generated_at DESC LIMIT 500`,
       exitParams
     );
@@ -484,7 +484,7 @@ export async function loadDocumentByIdentity(req, identity, categories) {
 
   if (raw.startsWith('onb-')) {
     const id = Number(raw.slice(4));
-    const [rows] = await pool.query(`${ONBOARDING_BASE} AND od.id = ? LIMIT 1`, [id]);
+    const [rows] = await queryWithDatabaseRetry(`${ONBOARDING_BASE} AND od.id = ? LIMIT 1`, [id]);
     if (!rows[0]) return null;
     const doc = normalizeOnboarding(rows[0], cat);
     const info = expiryInfo(doc.expiry_date, warningDays);
@@ -492,7 +492,7 @@ export async function loadDocumentByIdentity(req, identity, categories) {
   }
   if (raw.startsWith('ext-')) {
     const id = Number(raw.slice(4));
-    const [rows] = await pool.query(`${EXIT_BASE} WHERE eed.id = ? LIMIT 1`, [id]);
+    const [rows] = await queryWithDatabaseRetry(`${EXIT_BASE} WHERE eed.id = ? LIMIT 1`, [id]);
     if (!rows[0]) return null;
     const doc = normalizeExit(rows[0], cat);
     return { ...doc, expiry_status: 'none', expiry_label: 'No expiry', days_remaining: null };
@@ -500,7 +500,7 @@ export async function loadDocumentByIdentity(req, identity, categories) {
 
   const id = Number(raw.replace(/^doc-/, ''));
   if (!Number.isInteger(id) || id <= 0) return null;
-  const [rows] = await pool.query(`${CANONICAL_BASE} WHERE d.id = ? LIMIT 1`, [id]);
+  const [rows] = await queryWithDatabaseRetry(`${CANONICAL_BASE} WHERE d.id = ? LIMIT 1`, [id]);
   if (!rows[0]) return null;
   const doc = normalizeCanonical(rows[0], cat);
   const info = expiryInfo(doc.expiry_date, warningDays);
@@ -536,7 +536,7 @@ export async function nextDocumentNumber(conn = pool) {
 }
 
 export async function getEmployee(employeeId) {
-  const [[row]] = await pool.query(
+  const [[row]] = await queryWithDatabaseRetry(
     `SELECT e.id, e.first_name, e.last_name, e.employee_code, e.department_id, e.status,
             CONCAT(e.first_name, ' ', e.last_name) AS name
      FROM hrm_employees e WHERE e.id = ? LIMIT 1`,
@@ -561,7 +561,7 @@ export async function computeMissingDocuments({ ownEmployeeId = null, documents 
     employeeWhere = 'WHERE e.id = ?';
     employeeParams.push(ownEmployeeId);
   }
-  const [employees] = await pool.query(
+  const [employees] = await queryWithDatabaseRetry(
     `SELECT e.id, e.employee_code, CONCAT(e.first_name, ' ', e.last_name) AS employee_name,
             e.avatar_color, e.department_id, d.name AS department_name
      FROM hrm_employees e LEFT JOIN hrm_departments d ON d.id = e.department_id
@@ -569,7 +569,7 @@ export async function computeMissingDocuments({ ownEmployeeId = null, documents 
     employeeParams
   );
 
-  const [reminders] = await pool.query(
+  const [reminders] = await queryWithDatabaseRetry(
     `SELECT employee_id, category_id, MAX(sent_at) AS last_reminder
      FROM document_reminder_history
      WHERE reminder_type IN ('missing','missing_document')

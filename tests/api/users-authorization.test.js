@@ -7,6 +7,7 @@ const { poolQuery } = vi.hoisted(() => ({ poolQuery: vi.fn() }));
 
 vi.mock('../../server/src/db.js', () => ({
   default: { query: poolQuery },
+  queryWithDatabaseRetry: (sql, params = []) => poolQuery(sql, params),
   testConnection: vi.fn(),
 }));
 
@@ -104,6 +105,19 @@ async function tokenFor(role) {
 }
 
 describe('user management role authorization', () => {
+  it('returns a user-friendly 503 when login cannot reach the database', async () => {
+    const failure = Object.assign(new Error('database lookup failed'), { code: 'ENOTFOUND' });
+    poolQuery.mockRejectedValueOnce(failure);
+
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'hr@example.test', password });
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({ message: 'Database temporarily unavailable. Please try again.' });
+    expect(response.headers['retry-after']).toBe('3');
+  });
+
   it('keeps HR user administration separate from role permission management', async () => {
     const token = await tokenFor('hr');
 

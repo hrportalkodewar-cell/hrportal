@@ -18,6 +18,7 @@ vi.mock('../../server/src/db.js', () => ({
       release: () => {},
     }),
   },
+  queryWithDatabaseRetry: (sql, params = []) => poolQuery(sql, params),
   testConnection: vi.fn(),
 }));
 

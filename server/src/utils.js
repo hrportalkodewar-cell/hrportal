@@ -26,7 +26,10 @@ const TEMPORARY_DATABASE_ERROR_CODES = new Set([
 ]);
 
 export const isTemporaryDatabaseError = (err) =>
-  Boolean(err?.code && TEMPORARY_DATABASE_ERROR_CODES.has(err.code));
+  Boolean(
+    (err?.code && TEMPORARY_DATABASE_ERROR_CODES.has(err.code)) ||
+      err?.message === 'Queue limit reached.'
+  );
 
 export const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 

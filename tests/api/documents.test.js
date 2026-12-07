@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../server/src/db.js', () => ({
-  default: { query: vi.fn() },
-  testConnection: vi.fn(),
-}));
+vi.mock('../../server/src/db.js', () => {
+  const database = { query: vi.fn() };
+  return {
+    default: database,
+    queryWithDatabaseRetry: (sql, params = []) => database.query(sql, params),
+    testConnection: vi.fn(),
+  };
+});
 
 const { expiryInfo, settingFlag, toCsv, csvEscape, documentHash } = await import('../../server/src/services/documents.js');
 const { validateDocumentContent, safeOriginalName, normalizedMime } = await import('../../server/src/document-upload.js');

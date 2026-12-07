@@ -21,6 +21,7 @@ vi.mock('../../server/src/db.js', () => ({
     query: poolQuery,
     getConnection: vi.fn(async () => connection),
   },
+  queryWithDatabaseRetry: (sql, params = []) => poolQuery(sql, params),
   testConnection: vi.fn(),
 }));
 

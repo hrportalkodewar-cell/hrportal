@@ -19,6 +19,7 @@ const { poolQuery, employeeConnection } = vi.hoisted(() => {
 
 vi.mock('../../server/src/db.js', () => ({
   default: { query: poolQuery, getConnection: vi.fn(async () => employeeConnection) },
+  queryWithDatabaseRetry: (sql, params = []) => poolQuery(sql, params),
   testConnection: vi.fn(),
 }));
 

@@ -16,9 +16,14 @@ const positiveInteger = (value, fallback) => {
 };
 
 const connectionLimit = positiveInteger(process.env.DB_CONNECTION_LIMIT, 10);
+const maxIdle = Math.min(
+  connectionLimit,
+  positiveInteger(process.env.DB_MAX_IDLE, Math.min(connectionLimit, 5))
+);
 const idleTimeout = positiveInteger(process.env.DB_IDLE_TIMEOUT_MS, 60000);
 const connectTimeout = positiveInteger(process.env.DB_CONNECT_TIMEOUT_MS, 10000);
 const keepAliveInitialDelay = positiveInteger(process.env.DB_KEEP_ALIVE_DELAY_MS, 10000);
+const queueLimit = positiveInteger(process.env.DB_QUEUE_LIMIT, 100);
 
 let ssl;
 if (process.env.DB_SSL === 'true') {
@@ -41,9 +46,9 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME,
   waitForConnections: true,
   connectionLimit,
-  maxIdle: connectionLimit,
+  maxIdle,
   idleTimeout,
-  queueLimit: 0,
+  queueLimit,
   connectTimeout,
   enableKeepAlive: true,
   keepAliveInitialDelay,
@@ -62,25 +67,37 @@ pool.on('connection', (connection) => {
 export default pool;
 
 export async function testConnection() {
-  const conn = await pool.getConnection();
-  try {
-    const [rows] = await conn.query('SELECT VERSION() AS version, DATABASE() AS db');
-    return rows[0];
-  } finally {
-    conn.release();
-  }
+  const [rows] = await queryWithDatabaseRetry('SELECT VERSION() AS version, DATABASE() AS db');
+  return rows[0];
 }
 
-export async function queryWithDatabaseRetry(sql, params = [], db = pool, retries = 1) {
-  let lastError;
-  for (let attempt = 0; attempt <= retries; attempt++) {
+const isSafeRead = (sql) =>
+  typeof sql === 'string' &&
+  /^\s*(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i.test(sql) &&
+  !/\b(FOR UPDATE|LOCK IN SHARE MODE|INTO)\b/i.test(sql) &&
+  !/:=/.test(sql);
+const retryDelay = (attempt) => Math.random() * Math.min(1000, 100 * (2 ** attempt));
+const MAX_DATABASE_RETRIES = 3;
+
+export async function queryWithDatabaseRetry(sql, params = [], db = pool, retries = 2) {
+  const retryCount = Number.isInteger(retries)
+    ? Math.min(MAX_DATABASE_RETRIES, Math.max(0, retries))
+    : 2;
+  const maxAttempts = isSafeRead(sql) ? retryCount + 1 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let connection;
     try {
-      return await db.query(sql, params);
+      connection = typeof db.getConnection === 'function' ? await db.getConnection() : null;
+      const result = await (connection || db).query(sql, params);
+      connection?.release();
+      return result;
     } catch (err) {
-      lastError = err;
-      if (!isTemporaryDatabaseError(err) || attempt === retries) throw err;
-      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+      if (connection) {
+        if (isTemporaryDatabaseError(err) || err?.fatal) connection.destroy();
+        else connection.release();
+      }
+      if (!isTemporaryDatabaseError(err) || attempt === maxAttempts - 1) throw err;
+      await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)));
     }
   }
-  throw lastError;
 }
