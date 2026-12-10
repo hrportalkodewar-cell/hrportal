@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Aurora HR — a beautiful full-stack HR management system",
   "scripts": {
-    "dev": "concurrently --kill-others -n api,web -c blue,magenta \"node --watch server/src/index.js\" \"vite\"",
-    "dev:api": "node --watch server/src/index.js",
+    "dev": "npm run migrate:core && concurrently --kill-others -n api,web -c blue,magenta \"node --watch server/src/index.js\" \"vite\"",
+    "dev:api": "npm run migrate:core && node --watch server/src/index.js",
     "dev:web": "vite",
     "test": "npm run test:api && npm run test:browser",
     "test:api": "vitest run",
@@ -25,8 +25,9 @@
     "migrate:announcements": "node server/src/migrate-announcements.js",
     "migrate:payroll": "node server/src/migrate-payroll.js",
     "migrate:helpdesk": "node server/src/migrate-helpdesk.js",
+   "migrate:core": "npm run migrate:phase3 && npm run migrate:documents && npm run migrate:announcements && npm run migrate:notifications && npm run migrate:performance",
     "build": "vite build",
-    "start": "node server/src/index.js",
+    "start": "npm run migrate:core && node server/src/index.js",
     "preview": "vite preview",
     "install:all": "npm install"
   },
