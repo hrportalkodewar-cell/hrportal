@@ -726,6 +726,14 @@ JWT_SECRET=replace-with-a-long-random-secret
 PORT=4001
 ```
 
+The database named by `DB_NAME` must already exist in TiDB. Create it in the TiDB SQL Editor first, for example:
+
+```sql
+CREATE DATABASE IF NOT EXISTS `aurora_hr`;
+```
+
+Use the same database name in `.env`. For a new, empty database, run `npm run seed` to create the schema and demo data. The seed script drops and recreates application tables, so do not run it against a database containing data you need to keep.
+
 ### Demo accounts
 
 | Name | Email | Password | Role |
@@ -743,12 +751,13 @@ The seed script also creates departments, 30 employees, attendance history, leav
 ### Upgrading an existing database
 
 ```bash
+npm run migrate:core           # offboarding, documents, announcements and notifications migrations
 npm run migrate:roles          # roles + permission matrix
 npm run migrate:recruitment    # recruitment tables
 npm run migrate:phase3         # onboarding + offboarding tables
 npm run migrate:expenses       # expense tables, categories, settings
 npm run migrate:performance    # performance tables
-npm run migrate:notifications  # notification table
+npm run migrate:notifications  # notification table (also included in migrate:core)
 npm run migrate:documents      # document management tables, categories, settings
 npm run migrate:announcements  # announcement tables + announcement permissions
 npm run migrate:helpdesk       # helpdesk tables, categories + helpdesk permissions
