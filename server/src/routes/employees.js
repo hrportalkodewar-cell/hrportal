@@ -193,33 +193,49 @@ router.post(
   requirePermission('employees.manage'),
   asyncHandler(async (req, res) => {
     const body = req.body || {};
-    if (body.create_login && body.password && String(body.password).length < 8) {
+    const loginPassword = String(body.password || '');
+    if (!loginPassword) {
+      throw new ApiError(400, 'Login password is required.', { password: 'Password is required.' });
+    }
+    if (loginPassword.length < 8) {
       throw new ApiError(400, 'Login password must be at least 8 characters.');
     }
-    const created = await insertEmployee(pool, body);
-    const [rows] = await pool.query(`${SELECT} WHERE e.id = ?`, [created.id]);
-
-    // If initial login credentials were provided by HR/Admin during creation
-    if (body.create_login && body.password) {
-      const loginPassword = String(body.password);
-      // HR provisioning strictly creates 'employee' accounts to prevent privilege escalation
-      const loginRole = 'employee';
-      const fullName = `${body.first_name} ${body.last_name}`.trim();
-      const loginEmail = String(body.email).trim().toLowerCase();
-      const hash = await bcrypt.hash(loginPassword, 10);
-
-      await pool.query(
+    const hash = await bcrypt.hash(loginPassword, 10);
+    const loginRole = 'employee';
+    const fullName = `${body.first_name} ${body.last_name}`.trim();
+    const loginEmail = String(body.email).trim().toLowerCase();
+    const conn = await pool.getConnection();
+    let transactionStarted = false;
+    let created;
+    let employee;
+    try {
+      await conn.beginTransaction();
+      transactionStarted = true;
+      created = await insertEmployee(conn, body);
+      const [rows] = await conn.query(`${SELECT} WHERE e.id = ?`, [created.id]);
+      employee = rows[0];
+      await conn.query(
         `INSERT INTO hrm_users (name, email, password_hash, role, employee_id, avatar_color, is_active)
          VALUES (?,?,?,?,?,?,1)`,
         [fullName, loginEmail, hash, loginRole, created.id, body.avatar_color || 'indigo']
       );
-
-      await audit(req, {
-        action: 'user.create',
-        entity: 'user',
-        details: { name: fullName, email: loginEmail, role: loginRole, employeeId: created.id },
-      });
+      await conn.commit();
+      transactionStarted = false;
+    } catch (err) {
+      if (transactionStarted) await conn.rollback();
+      if (err.code === 'ER_DUP_ENTRY') {
+        throw new ApiError(409, 'An account with that email already exists.');
+      }
+      throw err;
+    } finally {
+      conn.release();
     }
+
+    await audit(req, {
+      action: 'user.create',
+      entity: 'user',
+      details: { name: fullName, email: loginEmail, role: loginRole, employeeId: created.id },
+    });
 
     await audit(req, {
       action: 'employee.create',
@@ -227,7 +243,7 @@ router.post(
       entityId: created.id,
       details: { name: `${body.first_name} ${body.last_name}`, email: body.email, code: created.employeeCode },
     });
-    res.status(201).json({ employee: rows[0], message: 'Employee added successfully.' });
+    res.status(201).json({ employee, message: 'Employee added successfully.' });
   })
 );
 

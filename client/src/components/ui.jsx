@@ -153,7 +153,7 @@ export function Field({ label, hint, error, errorId, required, children, classNa
   );
 }
 
-export function Input({ label, icon: Icon, error, hint, required, className, wrapperClass, ...props }) {
+export function Input({ label, icon: Icon, error, hint, required, nativeRequired = false, className, wrapperClass, ...props }) {
   const generatedId = useId();
   const id = props.id || generatedId;
   const errorId = `${id}-error`;
@@ -164,6 +164,7 @@ export function Input({ label, icon: Icon, error, hint, required, className, wra
         <input
           {...props}
           id={id}
+          required={nativeRequired}
           aria-invalid={error ? 'true' : props['aria-invalid']}
           aria-describedby={error ? errorId : props['aria-describedby']}
           className={clsx('input', Icon && 'pl-10', error && 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10', className)}

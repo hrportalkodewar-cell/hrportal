@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import pool from '../db.js';
-import { asyncHandler, ApiError, isoDate, isoTime, pad } from '../utils.js';
+import { asyncHandler, ApiError, isoDate, organizationDateTime, pad } from '../utils.js';
 import { authenticate, requireAnyPermission, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
 import { isAfterAttendanceCutoff } from '../attendance-metrics.js';
@@ -9,11 +9,6 @@ const router = Router();
 router.use(authenticate);
 
 const ATTENDANCE_STATUSES = ['present', 'late', 'remote', 'half-day', 'absent'];
-
-function applicationDateTime() {
-  const now = new Date();
-  return { date: isoDate(now), time: isoTime(now) };
-}
 
 const isValidDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
@@ -46,11 +41,12 @@ router.get(
   requireAnyPermission('attendance.self', 'attendance.manage'),
   asyncHandler(async (req, res) => {
     if (!req.user.employeeId) return res.json({ record: null });
+    const { date, time } = organizationDateTime();
     const [rows] = await pool.query(
       `${SELECT} WHERE a.employee_id = ? AND a.date = ?`,
-      [req.user.employeeId, isoDate()]
+      [req.user.employeeId, date]
     );
-    res.json({ record: rows[0] || null, now: isoTime() });
+    res.json({ record: rows[0] || null, now: time });
   })
 );
 
@@ -89,7 +85,7 @@ router.get(
       rangeFirst = date;
       rangeLast = date;
     } else {
-      const m = month || isoDate().slice(0, 7);
+      const m = month || organizationDateTime().date.slice(0, 7);
       const [y, mo] = m.split('-').map(Number);
       const first = `${y}-${pad(mo)}-01`;
       const last = isoDate(new Date(y, mo, 0));
@@ -156,7 +152,7 @@ router.post(
       throw new ApiError(403, 'You can only clock in for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
-    const organization = applicationDateTime();
+    const organization = organizationDateTime();
     const date = organization.date;
     const [existing] = await pool.query(
       'SELECT id FROM hrm_attendance WHERE employee_id = ? AND date = ?',
@@ -186,7 +182,7 @@ router.post(
       throw new ApiError(403, 'You can only clock out for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
-    const organization = applicationDateTime();
+    const organization = organizationDateTime();
     const date = organization.date;
     const [rows] = await pool.query(
       'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?',

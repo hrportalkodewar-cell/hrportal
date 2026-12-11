@@ -56,6 +56,7 @@ export function validateJoinDate(value) {
 }
 
 export function validatePassword(value) {
+  if (!value) return 'Password is required.';
   return value.length >= 8 ? '' : 'Password must be at least 8 characters.';
 }
 
@@ -76,7 +77,7 @@ export function validateEmployeeForm(values, { partial = false } = {}) {
     const error = validate(String(values[field] ?? ''));
     if (error) errors[field] = error;
   }
-  if (values.create_login && (!partial || Object.prototype.hasOwnProperty.call(values, 'password'))) {
+  if (!partial || Object.prototype.hasOwnProperty.call(values, 'password')) {
     const error = validatePassword(String(values.password ?? ''));
     if (error) errors.password = error;
   }

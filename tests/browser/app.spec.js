@@ -354,10 +354,15 @@ test('Add Employee validates fields, controls salary changes, and submits normal
 
   const firstName = page.getByLabel('First name');
   const email = page.getByLabel('Work email');
+  const initialPassword = page.getByLabel('Initial password');
+  await expect(page.locator('#employee-create-login')).toHaveCount(0);
+  await expect(email).toHaveAttribute('required', '');
+  await expect(initialPassword).toHaveAttribute('required', '');
   await expect(page.getByText('Email is required.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add employee', exact: true }).last()).toBeDisabled();
   await page.locator('form').evaluate((form) => form.requestSubmit());
   await expect(page.getByText('Email is required.')).toBeVisible();
+  await expect(page.getByText('Password is required.')).toBeVisible();
   await expect(firstName).toBeFocused();
 
   await firstName.fill('John1');
@@ -433,9 +438,11 @@ test('Add Employee validates fields, controls salary changes, and submits normal
   await page.getByLabel('Job title').fill('Designer');
   await page.getByLabel('Last name').fill("O'Neil");
   await email.fill('  JOHN@EXAMPLE.COM  ');
+  await initialPassword.fill('temporary-password');
   await page.locator('form').evaluate((form) => form.requestSubmit());
   await expect.poll(() => submittedEmployee).toBeTruthy();
   expect(submittedEmployee.email).toBe('john@example.com');
+  expect(submittedEmployee.password).toBe('temporary-password');
   expect(submittedEmployee.salary).toBe(10000000);
   expect(submittedEmployee.phone).toBe('4155550100');
 });
@@ -733,4 +740,23 @@ test('notification inbox filters unread items and marks notifications read', asy
   await page.getByRole('tab', { name: 'All' }).click();
   await page.getByRole('button', { name: 'Mark all as read' }).click();
   await expect.poll(() => updated).toContain('/api/notifications/read-all');
+});
+
+test('notification bell shows unread items while the inbox keeps read history', async ({ page }) => {
+  const notificationRequests = [];
+  await mockApi(page, 'hr');
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && request.url().includes('/api/notifications?')) {
+      notificationRequests.push(new URL(request.url()));
+    }
+  });
+  await signIn(page, 'hr');
+
+  await page.getByRole('button', { name: 'Notifications, 1 unread' }).click();
+  await expect(page.getByText('Leave request update')).toBeVisible();
+  await expect(page.getByText('Welcome update')).toHaveCount(0);
+  expect(notificationRequests.some((url) => url.searchParams.get('filter') === 'unread')).toBe(true);
+
+  await page.getByRole('button', { name: 'View all notifications' }).click();
+  await expect(page.locator('main').getByText('Welcome update')).toBeVisible();
 });

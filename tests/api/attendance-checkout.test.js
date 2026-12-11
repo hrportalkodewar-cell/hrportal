@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
+import { organizationDateTime } from '../../server/src/utils.js';
 
 const { poolQuery } = vi.hoisted(() => ({ poolQuery: vi.fn() }));
 
@@ -10,7 +11,7 @@ vi.mock('../../server/src/db.js', () => ({
   testConnection: vi.fn(),
 }));
 
-const { createApp } = await import('../../server/src/app.js');
+const { createApp } = await import('../../server/src/create-app.js');
 const app = createApp();
 const password = 'isolated-test-password';
 const employeeId = 1005;
@@ -109,22 +110,31 @@ async function loginAsEmployee() {
 }
 
 describe('attendance check-out', () => {
-  it('records check-in using the application clock, not the database server clock', async () => {
+  it('records check-in in the organization timezone, not the database server clock', async () => {
     const token = await loginAsEmployee();
     attendance = null;
     databaseDateTime = { today: '2000-01-01', now: '01:02:03' };
+    const originalTimeZone = process.env.APP_TIME_ZONE;
+    process.env.APP_TIME_ZONE = 'Asia/Kolkata';
     const startedAt = Date.now();
 
-    const response = await request(app)
-      .post('/api/attendance/check-in')
-      .set('Authorization', `Bearer ${token}`);
+    try {
+      const response = await request(app)
+        .post('/api/attendance/check-in')
+        .set('Authorization', `Bearer ${token}`);
 
-    const finishedAt = Date.now();
-    expect(response.status).toBe(201);
-    const recordedAt = new Date(`${response.body.record.date}T${response.body.record.check_in}`).getTime();
-    expect(recordedAt).toBeGreaterThanOrEqual(startedAt - 1000);
-    expect(recordedAt).toBeLessThanOrEqual(finishedAt + 1000);
-    expect(poolQuery.mock.calls.some(([sql]) => String(sql).startsWith('SELECT DATE_FORMAT(CURDATE(),'))).toBe(false);
+      const finishedAt = Date.now();
+      expect(response.status).toBe(201);
+      const recordedAt = `${response.body.record.date} ${response.body.record.check_in}`;
+      const earliest = organizationDateTime(new Date(startedAt));
+      const latest = organizationDateTime(new Date(finishedAt));
+      expect(recordedAt >= `${earliest.date} ${earliest.time}`).toBe(true);
+      expect(recordedAt <= `${latest.date} ${latest.time}`).toBe(true);
+      expect(poolQuery.mock.calls.some(([sql]) => String(sql).startsWith('SELECT DATE_FORMAT(CURDATE(),'))).toBe(false);
+    } finally {
+      if (originalTimeZone === undefined) delete process.env.APP_TIME_ZONE;
+      else process.env.APP_TIME_ZONE = originalTimeZone;
+    }
   });
 
   it('rejects manually marked attendance without a check-in', async () => {
