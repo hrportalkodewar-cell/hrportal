@@ -81,9 +81,7 @@ const emptyForm = {
   salary: '',
   avatar_color: 'indigo',
   bio: '',
-  create_login: false,
   password: '',
-  role: 'employee',
 };
 
 const normalizeDate = (value) => {
@@ -104,7 +102,6 @@ const employeeFormFromRecord = (record) => ({
     : String(Number(record.salary)),
   department_id: record.department_id ?? '',
   phone: record.phone == null ? '' : String(record.phone),
-  create_login: false,
   password: '',
 });
 
@@ -561,7 +558,8 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
           ...Object.fromEntries(invalidFields.map((field) => [field, true])),
         }));
         setFieldErrors((current) => ({ ...current, ...backendErrors }));
-        const firstInvalid = Object.keys(EMPLOYEE_FORM_VALIDATORS).find((field) => backendErrors[field]);
+        const firstInvalid = Object.keys(EMPLOYEE_FORM_VALIDATORS).find((field) => backendErrors[field]) ||
+          (backendErrors.password ? 'password' : null);
         if (firstInvalid) requestAnimationFrame(() => document.getElementById(`employee-${firstInvalid}`)?.focus());
       }
     } finally {
@@ -620,6 +618,7 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
               type="email"
               maxLength={120}
               required
+              nativeRequired
               icon={Mail}
               value={form.email}
               onChange={set('email')}
@@ -768,59 +767,40 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
                   <KeyRound size={15} />
                 </div>
                 <div>
-                  <h3 className="text-[12.5px] font-bold text-ink-900">Create workspace login</h3>
-                  <p className="text-[11px] text-slate-500">Allow this employee to sign in with email and password</p>
+                  <h3 className="text-[12.5px] font-bold text-ink-900">Workspace login required</h3>
+                  <p className="text-[11px] text-slate-500">Every employee can sign in with their work email and password</p>
                 </div>
               </div>
-              <label className="relative inline-flex cursor-pointer items-center">
-                <input
-                  type="checkbox"
-                  id="employee-create-login"
-                  name="create_login"
-                  checked={Boolean(form.create_login)}
-                  onChange={(e) => {
-                    setForm((f) => ({ ...f, create_login: e.target.checked }));
-                    if (e.target.checked && touched.password) {
-                      setFieldErrors((current) => ({
-                        ...current,
-                        password: validatePassword(form.password),
-                      }));
-                    }
-                  }}
-                  className="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500"
-                />
-              </label>
             </div>
 
-            {form.create_login && (
-              <div className="mt-4 grid grid-cols-1 gap-3 border-t border-violet-100/80 pt-3.5 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-violet-100/80 pt-3.5 sm:grid-cols-2">
+              <div>
+                <Input
+                  label="Initial password"
+                  type="password"
+                  icon={Lock}
+                  id="employee-password"
+                  required
+                  nativeRequired
+                  value={form.password}
+                  onChange={set('password')}
+                  onBlur={touchField('password')}
+                  error={errorFor('password')}
+                  placeholder="Min. 8 characters"
+                />
+              </div>
+              <div>
                 <div>
-                  <Input
-                    label="Temporary password"
-                    type="password"
-                    icon={Lock}
-                    id="employee-password"
-                    required={form.create_login}
-                    value={form.password}
-                    onChange={set('password')}
-                    onBlur={touchField('password')}
-                    error={errorFor('password')}
-                    placeholder="Min. 8 characters"
-                  />
-                </div>
-                <div>
-                  <div>
-                    <p className="label">Workspace role</p>
-                    <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-[13px] font-semibold text-ink-800">
-                      Employee (Self-service only)
-                    </div>
+                  <p className="label">Workspace role</p>
+                  <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-[13px] font-semibold text-ink-800">
+                    Employee (Self-service only)
                   </div>
                 </div>
-                <p className="text-[11px] text-slate-500 sm:col-span-2">
-                  Login will use their work email: <strong className="text-ink-800">{form.email || '—'}</strong>.
-                </p>
               </div>
-            )}
+              <p className="text-[11px] text-slate-500 sm:col-span-2">
+                Login will use their work email: <strong className="text-ink-800">{form.email || '—'}</strong>.
+              </p>
+            </div>
           </div>
         )}
         <button type="submit" className="hidden" />

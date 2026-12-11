@@ -402,7 +402,7 @@ function Notifications() {
 
   const refresh = useCallback(async () => {
     try {
-      const data = await api.get('/notifications?limit=8');
+      const data = await api.get('/notifications?filter=unread&limit=8');
       setItems(data.items || []);
       setUnreadCount(Number(data.unreadCount) || 0);
     } catch (error) {

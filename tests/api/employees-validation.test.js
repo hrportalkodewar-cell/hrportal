@@ -23,7 +23,7 @@ vi.mock('../../server/src/db.js', () => ({
   testConnection: vi.fn(),
 }));
 
-const { createApp } = await import('../../server/src/app.js');
+const { createApp } = await import('../../server/src/create-app.js');
 const app = createApp();
 const password = 'isolated-test-password';
 const admin = {
@@ -46,6 +46,11 @@ const validEmployee = (overrides = {}) => ({
   designation: 'Product Designer',
   join_date: '2026-01-15',
   salary: 600000,
+  ...overrides,
+});
+const validEmployeeInput = (overrides = {}) => ({
+  ...validEmployee(),
+  password: 'valid-test-password',
   ...overrides,
 });
 
@@ -136,6 +141,11 @@ describe('employee management', () => {
     expect(errors).toHaveProperty('salary');
   });
 
+  it('requires a password for new employees but not for partial edits', () => {
+    expect(validateEmployeeForm(validEmployee())).toMatchObject({ password: 'Password is required.' });
+    expect(validateEmployeeForm({ first_name: 'Mary' }, { partial: true })).toEqual({});
+  });
+
   it.each([
     ['first name with digits', { first_name: 'John1' }, 'first_name'],
     ['first name with symbols', { first_name: 'John!' }, 'first_name'],
@@ -160,7 +170,7 @@ describe('employee management', () => {
     const response = await request(app)
       .post('/api/employees')
       .set('Authorization', `Bearer ${token}`)
-      .send(validEmployee(overrides));
+      .send(validEmployeeInput(overrides));
 
     expect(response.status).toBe(400);
     expect(response.body.errors).toHaveProperty(field);
@@ -177,11 +187,15 @@ describe('employee management', () => {
     const response = await request(app)
       .post('/api/employees')
       .set('Authorization', `Bearer ${token}`)
-      .send(validEmployee({ salary }));
+      .send(validEmployeeInput({ salary }));
 
     expect(response.status).toBe(201);
     expect(insertCalls()).toHaveLength(1);
     expect(insertCalls()[0][1]).toContain(salary);
+    const loginInsert = poolQuery.mock.calls.find(([sql]) => String(sql).startsWith('INSERT INTO hrm_users'));
+    expect(loginInsert[1][1]).toBe('mary.oneil@example.test');
+    expect(loginInsert[1][3]).toBe('employee');
+    expect(employeeConnection.commit).toHaveBeenCalledOnce();
   });
 
   it('applies the same validation rules to partial employee updates', async () => {
@@ -246,11 +260,48 @@ describe('employee management', () => {
     const response = await request(app)
       .post('/api/employees')
       .set('Authorization', `Bearer ${token}`)
-      .send(validEmployee({ create_login: true, password: 'short' }));
+      .send(validEmployeeInput({ password: 'short' }));
 
     expect(response.status).toBe(400);
     expect(response.body.message).toBe('Login password must be at least 8 characters.');
     expect(insertCalls()).toHaveLength(0);
+  });
+
+  it('rejects a missing login password before creating an employee', async () => {
+    const token = await tokenForAdmin();
+    poolQuery.mockClear();
+
+    const response = await request(app)
+      .post('/api/employees')
+      .set('Authorization', `Bearer ${token}`)
+      .send(validEmployee());
+
+    expect(response.status).toBe(400);
+    expect(response.body.errors).toMatchObject({ password: 'Password is required.' });
+    expect(insertCalls()).toHaveLength(0);
+  });
+
+  it('does not save an employee if the required login account cannot be created', async () => {
+    const token = await tokenForAdmin();
+    const defaultImplementation = poolQuery.getMockImplementation();
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      if (String(sql).startsWith('INSERT INTO hrm_users')) {
+        const duplicate = new Error("Duplicate entry 'mary.oneil@example.test' for key 'email'");
+        duplicate.code = 'ER_DUP_ENTRY';
+        throw duplicate;
+      }
+      return defaultImplementation(sql, params);
+    });
+
+    const response = await request(app)
+      .post('/api/employees')
+      .set('Authorization', `Bearer ${token}`)
+      .send(validEmployeeInput());
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe('An account with that email already exists.');
+    expect(employeeConnection.rollback).toHaveBeenCalledOnce();
+    expect(employeeConnection.commit).not.toHaveBeenCalled();
   });
 
   it('normalizes trimmed email to lowercase before saving', async () => {
@@ -260,10 +311,12 @@ describe('employee management', () => {
     const response = await request(app)
       .post('/api/employees')
       .set('Authorization', `Bearer ${token}`)
-      .send(validEmployee({ email: '  Mary.Oneil@Example.Test  ' }));
+      .send(validEmployeeInput({ email: '  Mary.Oneil@Example.Test  ' }));
 
     expect(response.status).toBe(201);
     expect(insertCalls()[0][1]).toContain('mary.oneil@example.test');
+    const loginInsert = poolQuery.mock.calls.find(([sql]) => String(sql).startsWith('INSERT INTO hrm_users'));
+    expect(loginInsert[1][1]).toBe('mary.oneil@example.test');
   });
 
   it('returns a safe conflict message for duplicate employee email', async () => {
@@ -284,7 +337,7 @@ describe('employee management', () => {
     const response = await request(app)
       .post('/api/employees')
       .set('Authorization', `Bearer ${token}`)
-      .send(validEmployee());
+      .send(validEmployeeInput());
 
     expect(response.status).toBe(409);
     expect(response.body.message).toBe('An employee with that email already exists.');
