@@ -4,7 +4,7 @@ import pool from '../db.js';
 import { asyncHandler, ApiError, isoDate } from '../utils.js';
 import { authenticate, requireAnyPermission, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
-import { uploadReceipts, receiptPath, hashFile, removeReceipt, removeUploadedFiles } from '../expense-files.js';
+import { uploadReceipts, receiptPath, removeReceipt, removeUploadedFiles } from '../expense-files.js';
 import { generateExpenseStatementPdf } from '../services/expense-pdf.js';
 
 const router = Router();
@@ -193,23 +193,17 @@ async function checkExpensePolicy({ categoryId, amount }) {
 async function saveUploadedAttachments(conn, expenseId, files, userId) {
   const saved = [];
   for (const file of files || []) {
-    let fileHash = null;
-    try {
-      fileHash = hashFile(file.path);
-    } catch {
-      fileHash = null;
-    }
     const [result] = await conn.query(
-      `INSERT INTO expense_attachments (expense_id, file_name, stored_name, file_type, file_size, file_hash, uploaded_by)
-       VALUES (?,?,?,?,?,?,?)`,
-      [expenseId, file.originalname.slice(0, 250), file.filename, file.mimetype, file.size, fileHash, userId || null]
+      `INSERT INTO expense_attachments (expense_id, file_name, stored_name, file_type, file_size, uploaded_by)
+       VALUES (?,?,?,?,?,?)`,
+      [expenseId, file.originalname.slice(0, 250), file.filename, file.mimetype, file.size, userId || null]
     );
     saved.push(result.insertId);
   }
   return saved;
 }
 
-async function assertNoDuplicate(conn, { employeeId, amount, expenseDate, categoryId, files, excludeId }) {
+async function assertNoDuplicate(conn, { employeeId, amount, expenseDate, categoryId, excludeId }) {
   const [same] = await conn.query(
     `SELECT id, expense_code FROM expense_claims
      WHERE employee_id = ? AND amount = ? AND expense_date = ? AND category_id = ?
@@ -219,28 +213,6 @@ async function assertNoDuplicate(conn, { employeeId, amount, expenseDate, catego
   );
   if (same.length)
     throw new ApiError(409, `A matching claim already exists (${same[0].expense_code}). Duplicate claims are not allowed.`);
-
-  const hashes = [];
-  for (const file of files || []) {
-    try {
-      hashes.push(hashFile(file.path));
-    } catch {
-      /* ignore unreadable file */
-    }
-  }
-  if (hashes.length) {
-    const placeholders = hashes.map(() => '?').join(',');
-    const [dupes] = await conn.query(
-      `SELECT x.id, x.expense_code FROM expense_attachments a
-       JOIN expense_claims x ON x.id = a.expense_id
-       WHERE a.file_hash IN (${placeholders}) AND a.expense_id <> ?
-         AND x.approval_status NOT IN ('rejected','cancelled')
-       LIMIT 1`,
-      [...hashes, excludeId || 0]
-    );
-    if (dupes.length)
-      throw new ApiError(409, `This receipt is already attached to claim ${dupes[0].expense_code}.`);
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1203,7 +1175,7 @@ router.post(
       try {
         await conn.beginTransaction();
         if (!asDraft) {
-          await assertNoDuplicate(conn, { employeeId, amount, expenseDate, categoryId, files });
+          await assertNoDuplicate(conn, { employeeId, amount, expenseDate, categoryId });
         }
         const [result] = await conn.query(
           `INSERT INTO expense_claims
@@ -1319,7 +1291,6 @@ router.put(
             amount,
             expenseDate,
             categoryId,
-            files,
             excludeId: id,
           });
         }
@@ -1398,7 +1369,6 @@ router.post(
         amount: money(claim.amount),
         expenseDate: claim.expense_date,
         categoryId: claim.category_id,
-        files: [],
         excludeId: id,
       });
       const isResubmit = claim.approval_status === 'clarification_required';

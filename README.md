@@ -882,7 +882,7 @@ Every module route is protected by a permission guard (`requirePermission` or `r
 - **Employee deletion** is blocked when a workspace login exists.
 - **Private uploads** — receipts, resumes, and performance files are stored outside the web root and served through authenticated, permission-checked endpoints.
 - **Upload validation** — MIME allow-lists, size/count limits, random stored filenames, SHA-256 hashes, and path-traversal protection.
-- **Duplicate protection** — duplicate receipts, duplicate claims, duplicate offers, and duplicate user/employee links are rejected.
+- **Duplicate protection** — duplicate claims by the same employee, duplicate offers, and duplicate user/employee links are rejected. The same receipt may be attached to claims by different employees.
 - **Audit trail** for sensitive administrative and financial actions, including receipt and statement downloads.
 - **Transactional writes** for multi-step operations such as hire conversion, goal updates, cycle changes, permission saves, and reimbursements.
 
