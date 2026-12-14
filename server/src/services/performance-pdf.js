@@ -14,7 +14,7 @@ export function generatePerformanceReportPdf({
   subtitle = '',
   summary = [],
   sections = [],
-  footer = 'Aurora Labs · People, beautifully managed',
+  footer = 'Kodewar Technologies · People, beautifully managed',
   generatedBy = '',
   filters = '',
 }) {
@@ -29,7 +29,7 @@ export function generatePerformanceReportPdf({
       const pageWidth = 770;
 
       const header = () => {
-        doc.fillColor('#0f172a').fontSize(18).font('Helvetica-Bold').text('Aurora Labs', left, 36);
+        doc.fillColor('#0f172a').fontSize(18).font('Helvetica-Bold').text('Kodewar Technologies', left, 36);
         doc.fillColor('#64748b').fontSize(8.5).font('Helvetica').text('People, beautifully managed', left, 58);
         doc.fillColor('#334155').fontSize(10).font('Helvetica-Bold').text(String(title).toUpperCase(), 360, 38, { width: 446, align: 'right' });
         doc.fillColor('#64748b').font('Helvetica').fontSize(8);

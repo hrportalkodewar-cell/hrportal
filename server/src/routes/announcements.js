@@ -451,6 +451,21 @@ router.get(
        ORDER BY FIELD(a.status,'published','scheduled','draft','archived'), a.published_at DESC, a.created_at DESC`
     );
     let rows = all.map(decorate);
+    if (req.permissions.includes('announcements.self') && req.user.employeeId) {
+      const [acknowledgments] = await pool.query(
+        `SELECT announcement_id, acknowledged_at
+         FROM announcement_acknowledgments
+         WHERE employee_id = ?`,
+        [req.user.employeeId]
+      );
+      const acknowledgedAtById = new Map(
+        acknowledgments.map((row) => [Number(row.announcement_id), row.acknowledged_at])
+      );
+      rows = rows.map((row) => ({
+        ...row,
+        my_acknowledged_at: acknowledgedAtById.get(Number(row.id)) || null,
+      }));
+    }
 
     const status = String(req.query.status || '').trim();
     if (status) rows = rows.filter((row) => row.status === status);

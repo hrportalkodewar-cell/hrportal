@@ -97,7 +97,7 @@ router.get(
     }
 
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const [rows] = await pool.query(`${SELECT} ${clause} ORDER BY a.date DESC, e.first_name ASC`, params);
+    let [rows] = await pool.query(`${SELECT} ${clause} ORDER BY a.date DESC, e.first_name ASC`, params);
     let employeeStartDate = null;
     if (!canViewAll && req.user.employeeId) {
       const [[employee]] = await pool.query(
@@ -106,15 +106,6 @@ router.get(
       );
       employeeStartDate = employee?.join_date || null;
     }
-
-    const summary = rows.reduce(
-      (acc, r) => {
-        acc[r.status] = (acc[r.status] || 0) + 1;
-        acc.total += 1;
-        return acc;
-      },
-      { total: 0, present: 0, late: 0, remote: 0, absent: 0, 'half-day': 0 }
-    );
 
     let holidayRows = [];
     try {
@@ -126,6 +117,56 @@ router.get(
       if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err.code)) throw err;
     }
     const holidays = holidayRows.map((row) => String(row.holiday_date).slice(0, 10));
+    const { date: organizationDate, time: organizationTime } = organizationDateTime();
+    const weekday = date && isValidDate(date)
+      ? new Date(`${date}T00:00:00.000Z`).getUTCDay()
+      : -1;
+    const countUnmarkedAsAbsent = canViewAll
+      && (!status || status === 'absent')
+      && isValidDate(date)
+      && date <= organizationDate
+      && (date < organizationDate || isAfterAttendanceCutoff(organizationTime))
+      && weekday !== 0
+      && weekday !== 6
+      && !holidays.includes(date);
+
+    if (countUnmarkedAsAbsent) {
+      const departmentClause = departmentId ? 'AND e.department_id = ?' : '';
+      const absentParams = [date, date, date];
+      if (departmentId) absentParams.push(Number(departmentId));
+      absentParams.push(date, date, date);
+      const [unmarkedEmployees] = await pool.query(
+        `SELECT CONCAT('absent-', e.id, '-', ?) AS id, e.id AS employee_id, ? AS date,
+                NULL AS check_in, NULL AS check_out, 'absent' AS status, 0 AS work_hours,
+                NULL AS notes, e.first_name, e.last_name, e.employee_code, e.designation,
+                e.avatar_color, d.name AS department_name, d.color AS department_color
+         FROM hrm_employees e
+         LEFT JOIN hrm_departments d ON d.id = e.department_id
+         WHERE e.status IN ('active','probation') AND e.join_date <= ?
+           ${departmentClause}
+           AND NOT EXISTS (
+             SELECT 1 FROM hrm_attendance a WHERE a.employee_id = e.id AND a.date = ?
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM hrm_leaves l
+             WHERE l.employee_id = e.id AND l.status = 'approved'
+               AND l.start_date <= ? AND l.end_date >= ?
+           )
+         ORDER BY e.first_name ASC, e.last_name ASC`,
+        absentParams
+      );
+      rows = [...rows, ...unmarkedEmployees];
+    }
+
+    const summary = rows.reduce(
+      (acc, r) => {
+        acc[r.status] = (acc[r.status] || 0) + 1;
+        acc.total += 1;
+        return acc;
+      },
+      { total: 0, present: 0, late: 0, remote: 0, absent: 0, 'half-day': 0 }
+    );
+
     let approvedLeaves = [];
     if (!canViewAll && req.user.employeeId) {
       const [leaveRows] = await pool.query(

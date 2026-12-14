@@ -126,7 +126,7 @@ const ACTION_META = {
 /* ------------------------------------------------------------------ */
 const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
-export function ReceiptUploader({ files, onFiles, existing = [], removedIds = [], onToggleExisting, maxMb = 10, maxFiles = 5 }) {
+export function ReceiptUploader({ files, onFiles, existing = [], removedIds = [], onToggleExisting, maxMb = 10, maxFiles = 5, required = false }) {
   const inputRef = useRef(null);
   const [error, setError] = useState('');
   const previews = useMemo(
@@ -168,7 +168,7 @@ export function ReceiptUploader({ files, onFiles, existing = [], removedIds = []
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="label mb-0" htmlFor="expense-receipts">
-          Receipts / invoices <span className="text-rose-500">*</span>
+          Receipts / invoices {required && <span className="text-rose-500">*</span>}
         </label>
         <span className="text-[11px] text-slate-400">PDF, JPG, PNG, WEBP · max {maxMb} MB each</span>
       </div>
@@ -335,7 +335,7 @@ export function ExpenseForm({
   };
   const selectedCategory = categories.find((c) => String(c.id) === String(form.categoryId));
 
-  const validate = () => {
+  const validate = (asDraft) => {
     const next = {};
     if (!form.title.trim()) next.title = 'Expense title is required.';
     if (!form.categoryId) next.categoryId = 'Choose an expense category.';
@@ -346,12 +346,15 @@ export function ExpenseForm({
     if (selectedCategory?.max_claim_amount != null && amount > Number(selectedCategory.max_claim_amount))
       next.amount = `The maximum claim for ${selectedCategory.name} is ${expenseMoney(selectedCategory.max_claim_amount, form.currency)}.`;
     if (!form.purpose.trim()) next.purpose = 'Purpose / description is required.';
+    const keptAttachments = existing.filter((attachment) => !removedIds.includes(attachment.id)).length;
+    if (!asDraft && Number(selectedCategory?.receipt_required) && keptAttachments + files.length === 0)
+      next.receipts = 'Attach at least one receipt to submit this claim.';
     setErrors(next);
     return next;
   };
 
   const save = async (asDraft = false) => {
-    const validationErrors = validate();
+    const validationErrors = validate(asDraft);
     if (Object.keys(validationErrors).length) {
       toast.error(Object.values(validationErrors)[0]);
       return;
@@ -467,7 +470,9 @@ export function ExpenseForm({
               }
               maxMb={Number(settings.max_attachment_mb || 10)}
               maxFiles={Number(settings.max_attachments_per_expense || 5)}
+              required={Boolean(Number(selectedCategory?.receipt_required))}
             />
+            {errors.receipts && <p className="mt-2 text-xs font-medium text-rose-600">{errors.receipts}</p>}
           </div>
         </div>
       )}
@@ -939,7 +944,7 @@ export function ReimbursementModal({ open, onClose, claim, onSaved }) {
         </div>
         <p className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-[11.5px] text-slate-500">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
-          This records a manual reimbursement. No payment gateway is used and no money is moved by Aurora.
+          This records a manual reimbursement. No payment gateway is used and no money is moved through this portal.
         </p>
       </div>
     </Modal>

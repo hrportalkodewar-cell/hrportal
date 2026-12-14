@@ -617,6 +617,15 @@ test('primary pages stay within common responsive viewports', async ({ page }) =
   }
 });
 
+test('Reports read-only insights control scrolls to report data', async ({ page }) => {
+  await mockApi(page, 'super_admin');
+  await signIn(page, 'super_admin');
+  await page.goto('/reports');
+
+  await page.getByRole('button', { name: 'Read-only insights' }).click();
+  await expect(page.locator('#report-insights')).toBeInViewport();
+});
+
 test('all registered authenticated pages render for a Super Admin using API fixtures', async ({ page }) => {
   test.setTimeout(180_000);
   await mockApi(page, 'super_admin');

@@ -93,8 +93,8 @@ export async function sendCandidateInvitationEmail({
 
   const subject =
     type === 'offer'
-      ? `Action Required: Your Employment Offer & Portal Access - Aurora Labs`
-      : `Welcome to Aurora Labs: Complete Your Employee Onboarding`;
+      ? `Action Required: Your Employment Offer & Portal Access - Kodewar Technologies`
+      : `Welcome to Kodewar Technologies: Complete Your Employee Onboarding`;
 
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b; max-width: 600px; margin: auto;">
@@ -102,8 +102,8 @@ export async function sendCandidateInvitationEmail({
       <p>
         ${
           type === 'offer'
-            ? `Your official offer letter for <strong>${jobTitle}</strong> at Aurora Labs is ready for your review and response.`
-            : `We are thrilled to welcome you to the Aurora Labs team! Please access your onboarding portal to submit your details and documents.`
+            ? `Your official offer letter for <strong>${jobTitle}</strong> at Kodewar Technologies is ready for your review and response.`
+            : `We are thrilled to welcome you to the Kodewar Technologies team! Please access your onboarding portal to submit your details and documents.`
         }
       </p>
       <div style="margin: 25px 0; text-align: center;">
@@ -118,7 +118,7 @@ export async function sendCandidateInvitationEmail({
         Direct link: <a href="${portalLink}" style="color: #6366f1;">${portalLink}</a>
       </p>
       <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-      <p style="font-size: 12px; color: #64748b;">Aurora Labs People Operations Team</p>
+      <p style="font-size: 12px; color: #64748b;">Kodewar Technologies People Operations Team</p>
     </div>
   `;
 

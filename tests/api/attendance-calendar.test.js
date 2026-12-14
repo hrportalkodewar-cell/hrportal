@@ -24,6 +24,18 @@ describe('employee attendance calendar status calculation', () => {
     expect(statuses['2026-11-09']).toBe('absent');
   });
 
+  it('preserves half-day attendance detail for percentage calculations', () => {
+    const cells = buildAttendanceCalendar(
+      '2026-11',
+      [{ date: '2026-11-02', status: 'half-day' }],
+      '2026-11-28',
+      '2026-01-01'
+    );
+    const halfDay = cells.find((cell) => cell?.date === '2026-11-02');
+
+    expect(halfDay).toMatchObject({ status: 'present', attendanceStatus: 'half-day' });
+  });
+
   it('does not count future dates, weekly offs, or pre-employment days as absences', () => {
     const statuses = byDate(buildAttendanceCalendar(
       '2026-12',

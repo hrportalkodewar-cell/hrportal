@@ -29,7 +29,7 @@ export const PHASE3_SCHEMA = [
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     template_type ENUM('full-time','part-time','contract','intern') NOT NULL DEFAULT 'full-time',
-    subject VARCHAR(200) NOT NULL DEFAULT 'Offer of Employment - Aurora Labs',
+    subject VARCHAR(200) NOT NULL DEFAULT 'Offer of Employment - Kodewar Technologies',
     body TEXT NOT NULL,
     terms TEXT NULL,
     is_default TINYINT(1) NOT NULL DEFAULT 0,

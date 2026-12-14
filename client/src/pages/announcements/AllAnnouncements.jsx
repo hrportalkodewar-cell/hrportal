@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Archive,
   BellRing,
+  CheckCheck,
   Filter,
   Megaphone,
   Pencil,
@@ -200,6 +201,11 @@ export default function AllAnnouncements() {
                           {Number(row.requires_acknowledgment) && row.status === 'published' ? (
                             <span className="text-[10px] text-slate-400">{row.acknowledged_count || 0} / {row.target_count || 0} acknowledged</span>
                           ) : null}
+                          {Number(row.requires_acknowledgment) && row.my_acknowledged_at ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              <CheckCheck size={10} /> You acknowledged
+                            </span>
+                          ) : null}
                         </div>
                       </td>
                       <td className="px-3 py-3"><CategoryPill category={row.category} label={row.category_label} /></td>
@@ -232,6 +238,11 @@ export default function AllAnnouncements() {
               {rows.map((row) => (
                 <div key={row.id} className="px-4 py-3">
                   <AnnouncementRow row={row} onOpen={(r) => setSelected(r.id)} />
+                  {Number(row.requires_acknowledgment) && row.my_acknowledged_at && (
+                    <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      <CheckCheck size={10} /> You acknowledged
+                    </span>
+                  )}
                   {canManage && (
                     <div className="mt-2 flex flex-wrap justify-end gap-2">
                       {row.status !== 'archived' && <Button size="sm" variant="secondary" icon={Pencil} onClick={() => openEdit(row)}>Edit</Button>}

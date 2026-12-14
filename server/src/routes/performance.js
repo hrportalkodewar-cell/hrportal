@@ -1718,7 +1718,7 @@ const csvCell = (value) => {
 
 function sendCsv(res, type, rows) {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="aurora-performance-${type}-${isoDate()}.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="kodewar-performance-${type}-${isoDate()}.csv"`);
   if (!rows.length) return res.send('No records found for the selected filters.\n');
   const headers = Object.keys(rows[0]);
   const lines = [headers.join(','), ...rows.map((row) => headers.map((h) => csvCell(row[h])).join(','))];
@@ -1883,7 +1883,7 @@ router.get(
       filters: reportLabelFilters(req.query),
     });
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="aurora-performance-${type}-${isoDate()}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="kodewar-performance-${type}-${isoDate()}.pdf"`);
     return res.send(pdf);
   })
 );

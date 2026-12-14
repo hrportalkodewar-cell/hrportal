@@ -233,7 +233,7 @@ export default function RecruitmentOfferDetail() {
           <div className="print-area bg-white px-8 py-8 sm:px-12 sm:py-10">
             <div className="flex items-start justify-between gap-6 border-b border-slate-200 pb-6">
               <div>
-                <p className="font-display text-2xl font-extrabold tracking-tight text-ink-900">Aurora Labs</p>
+                <p className="font-display text-2xl font-extrabold tracking-tight text-ink-900">Kodewar Technologies</p>
                 <p className="mt-1 text-[12px] text-slate-500">People, beautifully managed</p>
               </div>
               <div className="text-right text-[12px] text-slate-500">
@@ -247,7 +247,7 @@ export default function RecruitmentOfferDetail() {
               <p>Dear <span className="font-semibold text-ink-900">{offer.candidate_name}</span>,</p>
               <p className="mt-3">
                 We are delighted to offer you the position of <span className="font-semibold text-ink-900">{offer.job_title}</span>
-                {offer.department_name ? ` in the ${offer.department_name} team` : ''} at Aurora Labs. We were impressed by your experience and believe you will make a valuable contribution.
+                {offer.department_name ? ` in the ${offer.department_name} team` : ''} at Kodewar Technologies. We were impressed by your experience and believe you will make a valuable contribution.
               </p>
             </div>
 
@@ -277,13 +277,13 @@ export default function RecruitmentOfferDetail() {
             {offer.terms && (
               <div className="mt-6">
                 <p className="text-[12px] font-bold uppercase tracking-wide text-slate-500">Terms & conditions</p>
-                <p className="mt-2 whitespace-pre-line text-[12.5px] leading-relaxed text-slate-600">{offer.terms}</p>
+                <p className="mt-2 whitespace-pre-line text-[12.5px] leading-relaxed text-slate-600">{offer.terms.replace(/Aurora Labs/g, 'Kodewar Technologies')}</p>
               </div>
             )}
 
             <div className="mt-8 border-t border-slate-200 pt-5 text-[12.5px] leading-relaxed text-slate-600">
               <p>We look forward to welcoming you to the team.</p>
-              <p className="mt-4 font-semibold text-ink-900">Aurora Labs — People Operations Team</p>
+              <p className="mt-4 font-semibold text-ink-900">Kodewar Technologies — People Operations Team</p>
             </div>
           </div>
         </Card>

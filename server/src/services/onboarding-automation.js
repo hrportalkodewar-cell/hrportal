@@ -102,7 +102,7 @@ export async function ensureEmployeeForCandidate({
       join_date: details.join_date || (offer ? offer.joining_date : new Date().toISOString().slice(0, 10)),
       salary: annualSalary,
       avatar_color: details.avatar_color || 'indigo',
-      bio: details.bio || `Onboarded through Aurora HR Portal.`,
+      bio: details.bio || `Onboarded through Kodewar Technologies HR Portal.`,
     });
 
     const newEmployeeId = created.id;

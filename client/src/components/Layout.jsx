@@ -70,6 +70,19 @@ const NAV = [
     ],
   },
   {
+    section: 'Documents',
+    items: [
+      { to: '/documents', label: 'Document dashboard', icon: FileText, end: true, permission: ['documents.view', 'documents.self'] },
+      { to: '/documents/all', label: 'All documents', icon: FolderOpen, permission: 'documents.view' },
+      { to: '/documents/my', label: 'My documents', icon: FileSignature, permission: 'documents.self' },
+      { to: '/documents/pending-verification', label: 'Pending verification', icon: ClipboardCheck, permission: 'documents.view' },
+      { to: '/documents/missing', label: 'Missing documents', icon: FileWarning, permission: ['documents.view', 'documents.manage'] },
+      { to: '/documents/categories', label: 'Document categories', icon: ClipboardList, permission: 'documents.categories.manage' },
+      { to: '/documents/reports', label: 'Document reports', icon: BarChart3, permission: 'documents.reports' },
+      { to: '/documents/settings', label: 'Document settings', icon: Settings, permission: 'documents.settings' },
+    ],
+  },
+  {
     section: 'Lifecycle',
     items: [
       { to: '/onboarding', label: 'Onboarding', icon: UserPlus, permission: ['onboarding.view', 'onboarding.manage', 'onboarding.self'] },
@@ -101,19 +114,6 @@ const NAV = [
       { to: '/performance/review-cycles', label: 'Review cycles', icon: ClipboardCheck, permission: ['performance.reviews.view', 'performance.reviews.manage'] },
       { to: '/performance/review-history', label: 'Review history', icon: History, permission: ['performance.reviews.view', 'performance.reviews.manage'] },
       { to: '/performance/reports', label: 'Performance reports', icon: BarChart3, permission: 'performance.reports' },
-    ],
-  },
-  {
-    section: 'Documents',
-    items: [
-      { to: '/documents', label: 'Document dashboard', icon: FileText, end: true, permission: ['documents.view', 'documents.self'] },
-      { to: '/documents/all', label: 'All documents', icon: FolderOpen, permission: 'documents.view' },
-      { to: '/documents/my', label: 'My documents', icon: FileSignature, permission: 'documents.self' },
-      { to: '/documents/pending-verification', label: 'Pending verification', icon: ClipboardCheck, permission: 'documents.view' },
-      { to: '/documents/missing', label: 'Missing documents', icon: FileWarning, permission: ['documents.view', 'documents.manage'] },
-      { to: '/documents/categories', label: 'Document categories', icon: ClipboardList, permission: 'documents.categories.manage' },
-      { to: '/documents/reports', label: 'Document reports', icon: BarChart3, permission: 'documents.reports' },
-      { to: '/documents/settings', label: 'Document settings', icon: Settings, permission: 'documents.settings' },
     ],
   },
   {
@@ -284,7 +284,7 @@ function Sidebar({ open, onClose }) {
     return () => {
       active = false;
     };
-  }, [canViewAllLeaves, location.pathname]);
+  }, [canViewAllLeaves]);
 
   const handleLogout = () => {
     logout();

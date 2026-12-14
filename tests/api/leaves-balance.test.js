@@ -10,7 +10,7 @@ vi.mock('../../server/src/db.js', () => ({
   testConnection: vi.fn(),
 }));
 
-const { createApp } = await import('../../server/src/app.js');
+const { createApp } = await import('../../server/src/create-app.js');
 const app = createApp();
 const password = 'isolated-test-password';
 const employeeId = 1005;
@@ -36,6 +36,7 @@ let leaveRequest;
 let approvalRacesCancellation;
 let approveResult;
 let submittedLeave;
+let employeePermissions;
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'aurora-hr-leave-balance-tests-only-secret';
@@ -48,6 +49,8 @@ beforeEach(() => {
   leaveRequest = { id: 76, employee_id: employeeId, status: 'pending', type: 'annual', days: 3 };
   approvalRacesCancellation = false;
   approveResult = { affectedRows: 0 };
+  employee.role = 'employee';
+  employeePermissions = [{ permission: 'leaves.self' }, { permission: 'leaves.manage' }];
   poolQuery.mockReset();
   poolQuery.mockImplementation(async (sql, params = []) => {
     const query = String(sql).replace(/\s+/g, ' ').trim();
@@ -57,7 +60,7 @@ beforeEach(() => {
       return [[employee], []];
     }
     if (query.startsWith('SELECT permission FROM hrm_role_permissions WHERE role = ?')) {
-      return [[{ permission: 'leaves.self' }, { permission: 'leaves.manage' }], []];
+      return [employeePermissions, []];
     }
     if (query.startsWith('UPDATE hrm_users SET last_login = NOW()')) return [{ affectedRows: 1 }, []];
     if (query === 'SELECT * FROM hrm_leaves WHERE id = ?') {
@@ -203,6 +206,41 @@ describe('employee leave balance', () => {
       'Your approved and pending leave requests now total 3 days this year.',
       `leave-threshold-${employeeId}-${new Date().getFullYear()}`,
     ]);
+  });
+
+  it('lets an admin with company leave visibility submit a request for a selected employee', async () => {
+    employee.role = 'administration';
+    employeePermissions = [{ permission: 'leaves.view_all' }];
+    const token = await loginAsEmployee();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() + 1);
+    while (startDate.getDay() === 0 || startDate.getDay() === 6) startDate.setDate(startDate.getDate() + 1);
+    const date = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`;
+
+    const response = await request(app)
+      .post('/api/leaves')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ employeeId: employeeId + 1, type: 'annual', startDate: date, endDate: date, reason: 'Personal matter' });
+
+    expect(response.status).toBe(201);
+    expect(submittedLeave.employee_id).toBe(employeeId + 1);
+  });
+
+  it('does not let a self-service employee request leave for another employee', async () => {
+    employeePermissions = [{ permission: 'leaves.self' }];
+    const token = await loginAsEmployee();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() + 1);
+    while (startDate.getDay() === 0 || startDate.getDay() === 6) startDate.setDate(startDate.getDate() + 1);
+    const date = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`;
+
+    const response = await request(app)
+      .post('/api/leaves')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ employeeId: employeeId + 1, type: 'annual', startDate: date, endDate: date, reason: 'Personal matter' });
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('You can only apply for your own leave.');
   });
 
   it('uses the current-year approved and pending total in a threshold notification', async () => {

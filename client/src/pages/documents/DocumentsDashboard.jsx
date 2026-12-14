@@ -44,6 +44,8 @@ export default function DocumentsDashboard() {
 
   const canManage = can('documents.manage');
   const canVerify = can('documents.verify');
+  const canViewAllDocuments = can('documents.view');
+  const missingDocumentsPath = canViewAllDocuments || canManage ? '/documents/missing' : '/documents/my';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -213,7 +215,9 @@ export default function DocumentsDashboard() {
             </div>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/documents/missing" className="btn-secondary px-3 py-2 text-[12px]">Missing documents</Link>
+            <Link to={missingDocumentsPath} className="btn-secondary px-3 py-2 text-[12px]">
+              {missingDocumentsPath === '/documents/missing' ? 'Missing documents' : 'My documents'}
+            </Link>
             {can('documents.reports') && <Link to="/documents/reports" className="btn-secondary px-3 py-2 text-[12px]">Reports</Link>}
           </div>
         </Card>
@@ -282,7 +286,12 @@ export default function DocumentsDashboard() {
                 placeholder="Search employees…"
                 className="w-full sm:w-[240px]"
               />
-              <Link to="/documents/all" className="text-[11.5px] font-semibold text-brand-600 hover:text-brand-700">All documents</Link>
+              <Link
+                to={canViewAllDocuments ? '/documents/all' : '/documents/my'}
+                className="text-[11.5px] font-semibold text-brand-600 hover:text-brand-700"
+              >
+                {canViewAllDocuments ? 'All documents' : 'My documents'}
+              </Link>
             </div>
           }
         />

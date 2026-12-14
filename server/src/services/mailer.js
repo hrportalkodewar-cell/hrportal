@@ -56,7 +56,7 @@ export function getEmailTransporter() {
 
 export async function sendEmail({ to, subject, html, text, attachments = [] }) {
   const mailer = getEmailTransporter();
-  const from = process.env.EMAIL_FROM || '"Aurora Labs People Team" <people@aurorahr.internal>';
+  const from = process.env.EMAIL_FROM || '"Kodewar Technologies People Team" <people@aurorahr.internal>';
 
   const info = await mailer.sendMail({
     from,

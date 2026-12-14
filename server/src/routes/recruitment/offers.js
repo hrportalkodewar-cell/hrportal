@@ -195,12 +195,12 @@ router.post(
 
     const portalUrl = `${process.env.APP_URL || 'http://localhost:5173'}/portal/candidate?token=${rawToken}`;
 
-    const subject = `Offer of Employment: ${offer.job_title} at Aurora Labs`;
+    const subject = `Offer of Employment: ${offer.job_title} at Kodewar Technologies`;
     const html = `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b; max-width: 600px; margin: auto;">
-        <h2 style="color: #0f172a;">Welcome to Aurora Labs!</h2>
+        <h2 style="color: #0f172a;">Welcome to Kodewar Technologies!</h2>
         <p>Dear <strong>${recipientName}</strong>,</p>
-        <p>We are delighted to extend you an official offer of employment for the position of <strong>${offer.job_title}</strong> at Aurora Labs.</p>
+        <p>We are delighted to extend you an official offer of employment for the position of <strong>${offer.job_title}</strong> at Kodewar Technologies.</p>
         <p>Please find your official offer letter attached with this email for your detailed review.</p>
         <div style="margin: 20px 0; padding: 16px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
           <p style="margin: 0 0 8px 0;"><strong>Position:</strong> ${offer.job_title}</p>
@@ -217,7 +217,7 @@ router.post(
           This link is securely tied to your application and expires in 7 days.
         </p>
         <br/>
-        <p>Warm regards,<br/><strong>Aurora Labs People Team</strong></p>
+        <p>Warm regards,<br/><strong>Kodewar Technologies People Team</strong></p>
       </div>
     `;
 

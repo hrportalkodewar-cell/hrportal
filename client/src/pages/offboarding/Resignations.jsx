@@ -15,6 +15,33 @@ import { useToast } from '../../context/ToastContext';
 import { api, fmtDate } from '../../lib/api';
 import { Badge, Button, Card, EmptyState, Input, LoadingBlock, Modal, SectionTitle, Select } from '../../components/ui';
 
+const MINIMUM_NOTICE_DAYS = 30;
+
+const parseCalendarDate = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return '';
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return '';
+  return date;
+};
+
+const addCalendarDays = (value, days) => {
+  const date = parseCalendarDate(value);
+  if (!date) return '';
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+const noticeDaysBetween = (start, end) => {
+  const startDate = parseCalendarDate(start);
+  const endDate = parseCalendarDate(end);
+  if (!startDate || !endDate) return MINIMUM_NOTICE_DAYS;
+  return Math.max(MINIMUM_NOTICE_DAYS, (endDate - startDate) / 86400000);
+};
+
+const minimumLastWorkingDayFor = (resignationDate, noticeDays) =>
+  addCalendarDays(resignationDate, Math.max(MINIMUM_NOTICE_DAYS, Number(noticeDays) || MINIMUM_NOTICE_DAYS));
+
 export default function Resignations() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -25,7 +52,9 @@ export default function Resignations() {
   const [loading, setLoading] = useState(true);
   const [resignations, setResignations] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
-  const [reviewModal, setReviewModal] = useState({ open: false, id: null, status: 'approved', lastDay: '', notes: '' });
+  const [reviewModal, setReviewModal] = useState({
+    open: false, id: null, status: 'approved', lastDay: '', minimumLastDay: '', noticeDays: MINIMUM_NOTICE_DAYS, notes: '',
+  });
   const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
@@ -35,6 +64,7 @@ export default function Resignations() {
     comments: '',
     notice_days: 30,
   });
+  const minimumLastWorkingDay = minimumLastWorkingDayFor(form.resignation_date, form.notice_days);
 
   const load = () => {
     setLoading(true);
@@ -47,15 +77,27 @@ export default function Resignations() {
 
   useEffect(() => {
     load();
-    // Default proposed last day = +30 days
-    const d = new Date();
-    d.setDate(d.getDate() + 30);
-    setForm((prev) => ({ ...prev, proposed_last_working_day: d.toISOString().slice(0, 10) }));
+    setForm((prev) => ({
+      ...prev,
+      proposed_last_working_day: minimumLastWorkingDayFor(prev.resignation_date, prev.notice_days),
+      notice_days: noticeDaysBetween(
+        prev.resignation_date,
+        minimumLastWorkingDayFor(prev.resignation_date, prev.notice_days)
+      ),
+    }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSubmitResignation = async (e) => {
     e.preventDefault();
+    if (Number(form.notice_days) < MINIMUM_NOTICE_DAYS) {
+      toast.error(`The notice period must be at least ${MINIMUM_NOTICE_DAYS} calendar days.`);
+      return;
+    }
+    if (form.proposed_last_working_day < minimumLastWorkingDay) {
+      toast.error(`Choose a last working day on or after ${fmtDate(minimumLastWorkingDay)}.`);
+      return;
+    }
     setSubmitting(true);
     try {
       await api.post('/offboarding/resignations', form);
@@ -82,6 +124,31 @@ export default function Resignations() {
     } catch (err) {
       toast.error(err.message);
     }
+  };
+
+  const openReviewModal = (resignation, status) => {
+    const calculatedMinimum = minimumLastWorkingDayFor(
+      String(resignation.resignation_date).slice(0, 10),
+      resignation.notice_duration_days
+    );
+    const storedMinimum = String(resignation.expected_lwd || '').slice(0, 10);
+    const minimumLastDay = storedMinimum > calculatedMinimum ? storedMinimum : calculatedMinimum;
+    const proposedDay = String(resignation.proposed_last_working_day).slice(0, 10);
+    const noticeDays = Math.max(
+      MINIMUM_NOTICE_DAYS,
+      Number(resignation.notice_duration_days) || MINIMUM_NOTICE_DAYS
+    );
+    setReviewModal({
+      open: true,
+      id: resignation.id,
+      status,
+      lastDay: status === 'approved'
+        ? proposedDay >= minimumLastDay ? proposedDay : minimumLastDay
+        : '',
+      minimumLastDay,
+      noticeDays,
+      notes: '',
+    });
   };
 
   if (loading) return <LoadingBlock label="Loading resignation requests…" />;
@@ -157,6 +224,11 @@ export default function Resignations() {
                     <div className="min-w-0">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Proposed Last Day</p>
                       <p className="mt-1 break-words text-slate-600">{fmtDate(r.proposed_last_working_day)}</p>
+                      {r.expected_lwd && (
+                        <p className="mt-0.5 break-words text-[11px] text-slate-400">
+                          Expected ({r.notice_duration_days || MINIMUM_NOTICE_DAYS} days): {fmtDate(r.expected_lwd)}
+                        </p>
+                      )}
                       {r.approved_last_working_day && (
                         <p className="mt-0.5 break-words text-[11px] font-semibold text-emerald-600">
                           Approved: {fmtDate(r.approved_last_working_day)}
@@ -181,15 +253,7 @@ export default function Resignations() {
                             variant="secondary"
                             size="sm"
                             icon={CheckCircle2}
-                            onClick={() =>
-                              setReviewModal({
-                                open: true,
-                                id: r.id,
-                                status: 'approved',
-                                lastDay: String(r.proposed_last_working_day).slice(0, 10),
-                                notes: '',
-                              })
-                            }
+                            onClick={() => openReviewModal(r, 'approved')}
                             className="text-emerald-600 hover:bg-emerald-50"
                           >
                             Approve
@@ -198,15 +262,7 @@ export default function Resignations() {
                             variant="secondary"
                             size="sm"
                             icon={XCircle}
-                            onClick={() =>
-                              setReviewModal({
-                                open: true,
-                                id: r.id,
-                                status: 'rejected',
-                                lastDay: '',
-                                notes: '',
-                              })
-                            }
+                            onClick={() => openReviewModal(r, 'rejected')}
                             className="text-rose-600 hover:bg-rose-50"
                           >
                             Reject
@@ -244,6 +300,11 @@ export default function Resignations() {
                     <td className="px-5 py-3.5 text-slate-600">{fmtDate(r.resignation_date)}</td>
                     <td className="px-5 py-3.5 text-slate-600">
                       <div>{fmtDate(r.proposed_last_working_day)}</div>
+                      {r.expected_lwd && (
+                        <div className="text-[11px] text-slate-400">
+                          Expected ({r.notice_duration_days || MINIMUM_NOTICE_DAYS} days): {fmtDate(r.expected_lwd)}
+                        </div>
+                      )}
                       {r.approved_last_working_day && (
                         <div className="text-[11px] font-semibold text-emerald-600">
                           Approved: {fmtDate(r.approved_last_working_day)}
@@ -275,15 +336,7 @@ export default function Resignations() {
                               variant="secondary"
                               size="sm"
                               icon={CheckCircle2}
-                              onClick={() =>
-                                setReviewModal({
-                                  open: true,
-                                  id: r.id,
-                                  status: 'approved',
-                                  lastDay: String(r.proposed_last_working_day).slice(0, 10),
-                                  notes: '',
-                                })
-                              }
+                              onClick={() => openReviewModal(r, 'approved')}
                               className="text-emerald-600 hover:bg-emerald-50"
                             >
                               Approve
@@ -292,15 +345,7 @@ export default function Resignations() {
                               variant="secondary"
                               size="sm"
                               icon={XCircle}
-                              onClick={() =>
-                                setReviewModal({
-                                  open: true,
-                                  id: r.id,
-                                  status: 'rejected',
-                                  lastDay: '',
-                                  notes: '',
-                                })
-                              }
+                              onClick={() => openReviewModal(r, 'rejected')}
                               className="text-rose-600 hover:bg-rose-50"
                             >
                               Reject
@@ -343,20 +388,43 @@ export default function Resignations() {
             type="date"
             required
             value={form.resignation_date}
-            onChange={(e) => setForm({ ...form, resignation_date: e.target.value })}
+            onChange={(e) => setForm((previous) => {
+              const resignationDate = e.target.value;
+              const minimumDay = minimumLastWorkingDayFor(resignationDate, MINIMUM_NOTICE_DAYS);
+              const proposedDay = previous.proposed_last_working_day < minimumDay
+                ? minimumDay
+                : previous.proposed_last_working_day;
+              return {
+                ...previous,
+                resignation_date: resignationDate,
+                proposed_last_working_day: proposedDay,
+                notice_days: noticeDaysBetween(resignationDate, proposedDay),
+              };
+            })}
           />
           <Input
             label="Proposed Last Working Day"
             type="date"
             required
             value={form.proposed_last_working_day}
-            onChange={(e) => setForm({ ...form, proposed_last_working_day: e.target.value })}
+            min={minimumLastWorkingDay}
+            hint={`Must be on or after ${fmtDate(minimumLastWorkingDay)} to meet the ${MINIMUM_NOTICE_DAYS}-day minimum.`}
+            onChange={(e) => setForm((previous) => {
+              const minimumDay = minimumLastWorkingDayFor(previous.resignation_date, MINIMUM_NOTICE_DAYS);
+              const proposedDay = e.target.value && e.target.value < minimumDay ? minimumDay : e.target.value;
+              return {
+                ...previous,
+                proposed_last_working_day: proposedDay,
+                notice_days: noticeDaysBetween(previous.resignation_date, proposedDay),
+              };
+            })}
           />
           <Input
             label="Notice Period (Days)"
             type="number"
             value={form.notice_days}
-            onChange={(e) => setForm({ ...form, notice_days: Number(e.target.value) })}
+            readOnly
+            hint="Calculated from the resignation and proposed last working dates."
           />
           <Input
             label="Primary Reason"
@@ -401,6 +469,8 @@ export default function Resignations() {
               label="Approved Last Working Day"
               type="date"
               value={reviewModal.lastDay}
+              min={reviewModal.minimumLastDay}
+              hint={`Must be on or after ${fmtDate(reviewModal.minimumLastDay)} to meet the ${reviewModal.noticeDays}-day notice period.`}
               onChange={(e) => setReviewModal({ ...reviewModal, lastDay: e.target.value })}
               required
             />

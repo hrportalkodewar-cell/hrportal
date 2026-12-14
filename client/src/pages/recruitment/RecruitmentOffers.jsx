@@ -39,7 +39,7 @@ const emptyForm = {
   probation_months: 3,
   employment_type: 'full-time',
   expiry_date: '',
-  terms: 'This offer is subject to successful background verification and acceptance of Aurora Labs company policies.',
+  terms: 'This offer is subject to successful background verification and acceptance of Kodewar Technologies company policies.',
 };
 
 export default function RecruitmentOffers() {

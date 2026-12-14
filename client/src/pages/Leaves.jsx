@@ -107,7 +107,17 @@ function ManagerLeaves({ user }) {
       await api.patch(`/leaves/${leave.id}/status`, { status: next });
       toast.success(`${leave.first_name}’s request was ${next}.`);
       setSelected((s) => (s && s.id === leave.id ? { ...s, status: next } : s));
-      setRefreshKey((k) => k + 1);
+      setData((current) => ({
+        ...current,
+        data: status && status !== next
+          ? current.data.filter((row) => row.id !== leave.id)
+          : current.data.map((row) => row.id === leave.id ? { ...row, status: next } : row),
+        stats: current.stats ? {
+          ...current.stats,
+          pending: Math.max(0, Number(current.stats.pending || 0) - 1),
+          [next]: Number(current.stats[next] || 0) + 1,
+        } : current.stats,
+      }));
     } catch (err) {
       toast.error(err.message);
     } finally {

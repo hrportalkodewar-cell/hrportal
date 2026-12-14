@@ -150,7 +150,7 @@ export default function HelpdeskReports() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      await api.download(`/helpdesk/reports/export?${queryString()}`, 'aurora-helpdesk-report.csv');
+      await api.download(`/helpdesk/reports/export?${queryString()}`, 'kodewar-helpdesk-report.csv');
       toast.success('Helpdesk report exported.');
     } catch (err) {
       toast.error(err.message);

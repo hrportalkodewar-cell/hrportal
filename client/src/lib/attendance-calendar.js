@@ -40,7 +40,7 @@ export function buildAttendanceCalendar(month, records, today, startDate, holida
     else if (['present', 'late', 'remote', 'half-day'].includes(record?.status)) status = 'present';
     else if (date < today && startDate && date >= String(startDate).slice(0, 10)) status = 'absent';
 
-    cells.push({ date, day, status, isToday: date === today });
+    cells.push({ date, day, status, attendanceStatus: record?.status || null, isToday: date === today });
   }
 
   return cells;

@@ -63,7 +63,9 @@ export default function Notifications() {
   const markRead = async (item) => {
     try {
       await api.patch(`/notifications/${item.id}/read`);
-      setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+      setItems((current) => filter === 'unread'
+        ? current.filter((entry) => entry.id !== item.id)
+        : current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
       setUnreadCount((count) => Math.max(0, count - (item.readAt ? 0 : 1)));
       return true;
     } catch (error) {
@@ -75,7 +77,9 @@ export default function Notifications() {
   const markAllRead = async () => {
     try {
       await api.patch('/notifications/read-all');
-      setItems((current) => current.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
+      setItems((current) => filter === 'unread'
+        ? []
+        : current.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
       setUnreadCount(0);
       toast.success('All notifications marked as read.');
     } catch (error) {

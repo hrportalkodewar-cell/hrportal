@@ -104,7 +104,7 @@ export default function ExpenseReports() {
         if (value && key !== 'range' && (filters.range === 'custom' || !['from', 'to'].includes(key))) p.set(key, value);
       });
       if (filters.range && filters.range !== 'custom' && filters.range !== 'all') p.set('range', filters.range);
-      await api.download(`/expenses/reports/export?${p}`, `aurora-expense-${type}.csv`);
+      await api.download(`/expenses/reports/export?${p}`, `kodewar-expense-${type}.csv`);
       toast.success('Export downloaded.');
     } catch (err) {
       toast.error(err.message);

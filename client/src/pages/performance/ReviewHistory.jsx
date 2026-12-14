@@ -103,7 +103,7 @@ export default function ReviewHistory() {
       if (filters.to) params.set('to', filters.to);
       const filename = await api.download(
         `/performance/reports/export?${params}`,
-        `aurora-performance-review-cycles.${format}`
+        `kodewar-performance-review-cycles.${format}`
       );
       toast.success(`Downloaded ${filename}.`);
     } catch (err) {

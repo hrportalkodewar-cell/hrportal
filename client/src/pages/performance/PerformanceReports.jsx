@@ -110,7 +110,7 @@ export default function PerformanceReports() {
       const params = buildParams({ type: tab, format });
       const filename = await api.download(
         `/performance/reports/export?${params}`,
-        `aurora-performance-${tab}.${format}`
+        `kodewar-performance-${tab}.${format}`
       );
       toast.success(`Downloaded ${filename}.`);
     } catch (err) {

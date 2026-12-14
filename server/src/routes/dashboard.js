@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import pool from '../db.js';
-import { ApiError, asyncHandler, isoDate, isoTime, monthKey, addMonths, pad } from '../utils.js';
+import { ApiError, asyncHandler, isoDate, organizationDateTime, addMonths, pad } from '../utils.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { ROLE_KEYS } from '../permissions.js';
 import { calculateAttendanceMetrics } from '../attendance-metrics.js';
@@ -29,10 +29,11 @@ router.get(
 
     const isManager = req.user.role !== 'employee';
     const now = new Date();
-    const currentMonth = monthKey(now);
+    const { date: organizationDate, time: organizationTime } = organizationDateTime(now);
+    const currentMonth = organizationDate.slice(0, 7);
 
     if (!isManager) {
-      return employeeDashboard(req, res, currentMonth);
+      return employeeDashboard(req, res, currentMonth, organizationDate, organizationTime);
     }
 
     const months = [];
@@ -71,8 +72,8 @@ router.get(
                COALESCE(SUM(status = 'half-day'), 0) AS half_day,
                COALESCE(SUM(status = 'absent'), 0) AS absent,
                COUNT(*) AS marked
-        FROM hrm_attendance WHERE date = CURDATE()
-      `) : emptyAggregate,
+        FROM hrm_attendance WHERE date = ?
+      `, [organizationDate]) : emptyAggregate,
       canViewPayroll ? pool.query(`
         SELECT COALESCE(SUM(net_pay), 0) AS net,
                COALESCE(SUM(status = 'paid'), 0) AS paid,
@@ -105,9 +106,9 @@ router.get(
       `) : emptyRows,
       canViewAttendance ? pool.query(`
         SELECT date, status, COUNT(*) AS count FROM hrm_attendance
-        WHERE date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND date <= CURDATE()
+        WHERE date >= DATE_SUB(?, INTERVAL 7 DAY) AND date <= ?
         GROUP BY date, status
-      `) : emptyRows,
+      `, [organizationDate, organizationDate]) : emptyRows,
       canViewEmployees ? pool.query(`
         SELECT e.id, e.first_name, e.last_name, e.date_of_birth, e.avatar_color, e.designation,
                d.name AS department_name
@@ -149,6 +150,8 @@ router.get(
 
     const marked = Number(attendanceToday.marked);
     const presentNow = Number(attendanceToday.present) + Number(attendanceToday.late) + Number(attendanceToday.remote) + Number(attendanceToday.half_day);
+    const attendanceCredit = Number(attendanceToday.present) + Number(attendanceToday.late)
+      + Number(attendanceToday.remote) + Number(attendanceToday.half_day) * 0.5;
     const stats = {
       totalEmployees: Number(head.total),
       activeEmployees: Number(head.active),
@@ -158,6 +161,7 @@ router.get(
       newHires: Number(head.new_this_month),
       markedToday: marked,
       presentToday: presentNow,
+      attendanceCredit,
       presentOnTime: Number(attendanceToday.present),
       lateToday: Number(attendanceToday.late),
       remoteToday: Number(attendanceToday.remote),
@@ -170,7 +174,7 @@ router.get(
       payrollPaid: Number(payrollRow.paid),
       payrollPending: Number(payrollRow.pending),
       attendanceRate: marked && Number(head.active)
-        ? Math.round((presentNow / Number(head.active)) * 100)
+        ? Math.round((attendanceCredit / Number(head.active)) * 100)
         : null,
     };
 
@@ -207,7 +211,7 @@ router.get(
   })
 );
 
-async function employeeDashboard(req, res, currentMonth) {
+async function employeeDashboard(req, res, currentMonth, organizationDate, organizationTime) {
   const employeeId = req.user.employeeId;
   if (!employeeId) return res.json({ role: 'employee', stats: {}, my: null });
   const canViewOwnAttendance = req.permissions.includes('attendance.self');
@@ -224,10 +228,10 @@ async function employeeDashboard(req, res, currentMonth) {
   if (employee && !canViewOwnPayroll) delete employee.salary;
 
   const [todayRows] = canViewOwnAttendance
-    ? await pool.query('SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?', [employeeId, isoDate()])
+    ? await pool.query('SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?', [employeeId, organizationDate])
     : [[]];
   const periodStart = `${currentMonth}-01`;
-  const periodEnd = isoDate();
+  const periodEnd = organizationDate;
   let attendanceRows = [];
   let approvedLeaveRows = [];
   let holidayRows = [];
@@ -263,7 +267,7 @@ async function employeeDashboard(req, res, currentMonth) {
       periodStart,
       periodEnd,
       currentDate: periodEnd,
-      currentTime: isoTime(),
+      currentTime: organizationTime,
       attendanceRows,
       leaveRows: approvedLeaveRows,
       holidays: holidayRows.map((row) => row.holiday_date),
@@ -307,7 +311,7 @@ async function employeeDashboard(req, res, currentMonth) {
     employee,
     my: {
       today: todayRows[0] || null,
-      todayDate: isoDate(),
+      todayDate: organizationDate,
       attendanceRate: attendanceMetrics.attendanceRate,
       daysRecorded: attendanceMetrics.daysRecorded,
       eligibleWorkingDays: attendanceMetrics.eligibleWorkingDays,

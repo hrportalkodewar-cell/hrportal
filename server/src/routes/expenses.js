@@ -1083,13 +1083,13 @@ router.get(
     }
     if (!rows.length) {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="aurora-${type}-${isoDate()}.csv"`);
+      res.setHeader('Content-Disposition', `attachment; filename="kodewar-${type}-${isoDate()}.csv"`);
       return res.send('No records found for the selected filters.\n');
     }
     const headers = Object.keys(rows[0]);
     const lines = [headers.join(','), ...rows.map((row) => headers.map((h) => csvCell(row[h])).join(','))];
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="aurora-${type}-${isoDate()}.csv"`);
+    res.setHeader('Content-Disposition', `attachment; filename="kodewar-${type}-${isoDate()}.csv"`);
     res.send(lines.join('\n'));
   })
 );
@@ -1194,7 +1194,9 @@ router.post(
         departmentId = deptId;
       }
 
-      await checkExpensePolicy({ categoryId, amount });
+      const category = await checkExpensePolicy({ categoryId, amount });
+      if (!asDraft && Number(category.receipt_required) && files.length === 0)
+        throw new ApiError(400, 'Attach at least one receipt before submitting this expense.');
 
       const conn = await pool.getConnection();
       let createdId;
@@ -1384,7 +1386,9 @@ router.post(
     if (!['draft', 'clarification_required'].includes(claim.approval_status))
       throw new ApiError(400, 'This claim is not in a submittable state.');
 
-    await checkExpensePolicy({ categoryId: claim.category_id, amount: money(claim.amount) });
+    const category = await checkExpensePolicy({ categoryId: claim.category_id, amount: money(claim.amount) });
+    if (Number(category.receipt_required) && !Number(claim.attachment_count))
+      throw new ApiError(400, 'Attach at least one receipt before submitting this expense.');
 
     const conn = await pool.getConnection();
     try {
