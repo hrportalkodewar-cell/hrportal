@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
-import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Inbox, Loader2, Search, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Inbox, Loader2, Search, X } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
 /*  Design tokens                                                      */
@@ -155,8 +155,10 @@ export function Field({ label, hint, error, errorId, required, children, classNa
 
 export function Input({ label, icon: Icon, error, hint, required, nativeRequired = false, className, wrapperClass, ...props }) {
   const generatedId = useId();
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const id = props.id || generatedId;
   const errorId = `${id}-error`;
+  const passwordInput = props.type === 'password';
   return (
     <Field label={label} error={error} errorId={errorId} hint={hint} required={required} className={wrapperClass} htmlFor={id}>
       <div className="relative">
@@ -164,11 +166,23 @@ export function Input({ label, icon: Icon, error, hint, required, nativeRequired
         <input
           {...props}
           id={id}
+          type={passwordInput && passwordVisible ? 'text' : props.type}
           required={nativeRequired}
           aria-invalid={error ? 'true' : props['aria-invalid']}
           aria-describedby={error ? errorId : props['aria-describedby']}
-          className={clsx('input', Icon && 'pl-10', error && 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10', className)}
+          className={clsx('input', Icon && 'pl-10', passwordInput && 'pr-11', error && 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10', className)}
         />
+        {passwordInput && (
+          <button
+            type="button"
+            onClick={() => setPasswordVisible((visible) => !visible)}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-ink-700"
+            aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+            aria-pressed={passwordVisible}
+          >
+            {passwordVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        )}
       </div>
     </Field>
   );

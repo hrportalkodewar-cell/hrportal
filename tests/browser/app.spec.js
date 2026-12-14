@@ -358,6 +358,10 @@ test('Add Employee validates fields, controls salary changes, and submits normal
   await expect(page.locator('#employee-create-login')).toHaveCount(0);
   await expect(email).toHaveAttribute('required', '');
   await expect(initialPassword).toHaveAttribute('required', '');
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(initialPassword).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await expect(initialPassword).toHaveAttribute('type', 'password');
   await expect(page.getByText('Email is required.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add employee', exact: true }).last()).toBeDisabled();
   await page.locator('form').evaluate((form) => form.requestSubmit());
