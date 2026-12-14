@@ -111,7 +111,7 @@ function ManagerAttendance() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aurora-attendance-${mode === 'today' ? date : month}.csv`;
+    a.download = `kodewar-attendance-${mode === 'today' ? date : month}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success('Attendance exported to CSV.');
@@ -306,7 +306,10 @@ function EmployeeAttendance({ user }) {
   const stats = useMemo(() => {
     const counts = rows.reduce((acc, r) => { acc[r.status] = (acc[r.status] || 0) + 1; return acc; }, {});
     const workDays = calendarCells.filter((cell) => cell?.status === 'present' || cell?.status === 'absent');
-    const attended = workDays.filter((cell) => cell.status === 'present').length;
+    const attended = workDays.reduce((total, cell) => {
+      if (cell.status !== 'present') return total;
+      return total + (cell.attendanceStatus === 'half-day' ? 0.5 : 1);
+    }, 0);
     const hours = rows.reduce((a, r) => a + Number(r.work_hours || 0), 0);
     return {
       rate: workDays.length ? Math.round((attended / workDays.length) * 100) : null,

@@ -429,7 +429,7 @@ router.post(
           INSERT INTO hrm_employees
             (employee_code, first_name, last_name, email, phone, gender, date_of_birth, address, city, country,
              department_id, designation, employment_type, status, join_date, salary, emergency_contact_number, avatar_color, bio)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'probation',?,?,?, 'sky', 'Onboarded via Aurora HR Portal')
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'probation',?,?,?, 'sky', 'Onboarded via Kodewar Technologies HR Portal')
         `, [
           employeeCode,
           first_name || (candidate ? candidate.full_name.split(' ')[0] : 'New'),

@@ -30,7 +30,7 @@ const COLORS = ['indigo', 'violet', 'sky', 'emerald', 'amber', 'rose', 'teal', '
 /*  Demo data                                                          */
 /* ------------------------------------------------------------------ */
 const departments = [
-  ['Engineering', 'Builds and ships the Aurora platform.', 'indigo'],
+  ['Engineering', 'Builds and ships the Kodewar platform.', 'indigo'],
   ['Product', 'Turns customer insight into delightful products.', 'violet'],
   ['Design', 'Craft, brand and experience design.', 'rose'],
   ['Marketing', 'Growth, content and brand storytelling.', 'amber'],

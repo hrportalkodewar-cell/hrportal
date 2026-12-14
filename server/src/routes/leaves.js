@@ -100,12 +100,12 @@ router.get(
 
 router.post(
   '/',
-  requireAnyPermission('leaves.self', 'leaves.manage'),
+  requireAnyPermission('leaves.self', 'leaves.manage', 'leaves.view_all'),
   asyncHandler(async (req, res) => {
     const { type, startDate, endDate, reason } = req.body || {};
     let employeeId = req.user.employeeId;
     if (req.body.employeeId && Number(req.body.employeeId) !== req.user.employeeId) {
-      if (!req.permissions.includes('leaves.manage'))
+      if (!req.permissions.includes('leaves.manage') && !req.permissions.includes('leaves.view_all'))
         throw new ApiError(403, 'You can only apply for your own leave.');
       employeeId = Number(req.body.employeeId);
     }

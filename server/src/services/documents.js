@@ -636,8 +636,8 @@ export async function computeMissingDocuments({ ownEmployeeId = null, documents 
 }
 
 export function csvEscape(value) {
-  const s = value == null ? '' : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const s = value == null ? '' : String(value).replace(/\r\n?|\n/g, ' ');
+  return `"${s.replace(/"/g, '""')}"`;
 }
 
 export function toCsv(headers, rows) {

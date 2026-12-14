@@ -426,7 +426,11 @@ export function AnnouncementDetailModal({ open, id, onClose, onChanged, onEdit, 
   };
 
   const manage = can('announcements.manage') && announcement?.status !== 'archived';
-  const canAcknowledge = can('announcements.self') && Number(announcement?.requires_acknowledgment) && !announcement?.acknowledged_at;
+  const canAcknowledge = Boolean(
+    can('announcements.self')
+    && Number(announcement?.requires_acknowledgment)
+    && !announcement?.acknowledged_at
+  );
   const targeted = Boolean(user?.employeeId);
 
   return (

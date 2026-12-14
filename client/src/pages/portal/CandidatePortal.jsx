@@ -234,6 +234,7 @@ export default function CandidatePortal() {
   }
 
   const { candidate, offer, onboarding, tasks = [], documents = [] } = data;
+  const offerTerms = offer?.terms?.replace(/Aurora Labs/g, 'Kodewar Technologies');
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between">
@@ -241,9 +242,9 @@ export default function CandidatePortal() {
       <header className="border-b border-white/10 bg-slate-900/80 backdrop-blur sticky top-0 z-20 px-6 py-4">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-xl bg-brand-500 grid place-items-center font-black text-white text-lg">A</div>
+            <div className="h-8 w-8 rounded-xl bg-brand-500 grid place-items-center font-black text-white text-lg">K</div>
             <div>
-              <p className="font-display font-bold text-[15px] leading-tight text-white">Aurora Labs</p>
+              <p className="font-display font-bold text-[15px] leading-tight text-white">Kodewar Technologies</p>
               <p className="text-[11px] text-slate-400">Candidate Experience Portal</p>
             </div>
           </div>
@@ -349,7 +350,7 @@ export default function CandidatePortal() {
             <Card className="overflow-hidden bg-white text-slate-800 p-8 sm:p-12">
               <div className="flex items-start justify-between border-b border-slate-200 pb-6">
                 <div>
-                  <p className="font-display text-2xl font-black text-slate-900 tracking-tight">Aurora Labs</p>
+                  <p className="font-display text-2xl font-black text-slate-900 tracking-tight">Kodewar Technologies</p>
                   <p className="text-[12px] text-slate-500">People, beautifully managed</p>
                 </div>
                 <div className="text-right text-[12px] text-slate-500">
@@ -361,7 +362,7 @@ export default function CandidatePortal() {
               <div className="mt-6 text-[13.5px] leading-relaxed text-slate-700 space-y-3">
                 <p>Dear <strong>{candidate.full_name}</strong>,</p>
                 <p>
-                  We are pleased to offer you the position of <strong>{offer.job_title}</strong> at Aurora Labs.
+                  We are pleased to offer you the position of <strong>{offer.job_title}</strong> at Kodewar Technologies.
                   We were very impressed by your background, experience, and the discussions during your interview process.
                 </p>
               </div>
@@ -388,7 +389,7 @@ export default function CandidatePortal() {
               {offer.terms && (
                 <div className="mt-6">
                   <p className="text-[12px] font-bold uppercase tracking-wider text-slate-500">Terms & Conditions</p>
-                  <p className="mt-1 text-[12.5px] whitespace-pre-line text-slate-600 leading-relaxed">{offer.terms}</p>
+                  <p className="mt-1 text-[12.5px] whitespace-pre-line text-slate-600 leading-relaxed">{offerTerms}</p>
                 </div>
               )}
             </Card>
@@ -688,7 +689,7 @@ export default function CandidatePortal() {
       </Modal>
 
       <footer className="border-t border-white/10 py-6 text-center text-[12px] text-slate-500">
-        Aurora Labs &copy; 2026. Secure Candidate Onboarding Gateway.
+        Kodewar Technologies &copy; 2026. Secure Candidate Onboarding Gateway.
       </footer>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -13,7 +13,7 @@ import {
   Building2,
   CalendarDays,
   Clock3,
-  Download,
+  ChevronDown,
   TrendingUp,
   Users,
   Wallet,
@@ -30,6 +30,7 @@ export default function Reports() {
   const [data, setData] = useState(null);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const insightsRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -73,12 +74,17 @@ export default function Reports() {
           <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-tight text-ink-900">Executive reports</h1>
           <p className="mt-1 text-[13px] text-slate-500">A company-wide view of people, time, departments and cost.</p>
         </div>
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12px] font-medium text-slate-500">
-          <Download size={14} /> Read-only insights
-        </div>
+        <button
+          type="button"
+          aria-controls="report-insights"
+          onClick={() => insightsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12px] font-medium text-slate-500 transition hover:border-brand-200 hover:text-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+        >
+          <ChevronDown size={14} /> Read-only insights
+        </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div id="report-insights" ref={insightsRef} className="scroll-mt-24 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard label="Total employees" value={stats.totalEmployees ?? 0} sub={`${stats.newHires ?? 0} new this month`} icon={Users} tone="indigo" trend={`+${headcount} in 6 months`} />
         <StatCard
           label="Attendance today"

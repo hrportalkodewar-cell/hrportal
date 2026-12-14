@@ -106,8 +106,8 @@ async function migrate() {
       [
         'Standard Employment Offer Letter',
         'full-time',
-        'Offer of Employment - Aurora Labs',
-        'We are pleased to extend an offer of employment to you for the position of {{job_title}} at Aurora Labs. We were very impressed by your background, experience, and energy.',
+        'Offer of Employment - Kodewar Technologies',
+        'We are pleased to extend an offer of employment to you for the position of {{job_title}} at Kodewar Technologies. We were very impressed by your background, experience, and energy.',
         '1. This offer is contingent upon satisfactory completion of background verification.\n2. You will be on probation for {{probation_months}} months from joining date.\n3. Notice period during probation is 15 days, and 30 days post-confirmation.'
       ]
     );

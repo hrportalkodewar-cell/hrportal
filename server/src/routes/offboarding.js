@@ -11,6 +11,23 @@ router.use(authenticate);
 
 const VIEW = requireAnyPermission('offboarding.view', 'offboarding.manage', 'offboarding.self');
 const MANAGE = requirePermission('offboarding.manage');
+const MINIMUM_NOTICE_DAYS = 30;
+
+const isValidDate = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+};
+
+const addCalendarDays = (value, days) => {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
 
 /**
  * Resignations Dashboard & List
@@ -67,6 +84,23 @@ router.post(
     if (!resignation_date || !proposed_last_working_day || !reason) {
       throw new ApiError(400, 'Resignation date, proposed last day, and reason are required.');
     }
+    if (!isValidDate(resignation_date) || !isValidDate(proposed_last_working_day)) {
+      throw new ApiError(400, 'Choose valid resignation and last working dates.');
+    }
+
+    const noticeDuration = notice_days === undefined || notice_days === null || notice_days === ''
+      ? MINIMUM_NOTICE_DAYS
+      : Number(notice_days);
+    if (!Number.isInteger(noticeDuration) || noticeDuration < MINIMUM_NOTICE_DAYS) {
+      throw new ApiError(400, `The notice period must be at least ${MINIMUM_NOTICE_DAYS} calendar days.`);
+    }
+    const expectedLwd = addCalendarDays(resignation_date, noticeDuration);
+    if (proposed_last_working_day < expectedLwd) {
+      throw new ApiError(
+        400,
+        `The proposed last working day must be on or after ${expectedLwd} to meet the ${noticeDuration}-day notice period.`
+      );
+    }
 
     // Check if active resignation exists
     const [[active]] = await pool.query(`
@@ -74,11 +108,6 @@ router.post(
       WHERE employee_id = ? AND status IN ('pending','under_review','clarification_requested','approved')
     `, [targetEmpId]);
     if (active) throw new ApiError(409, 'An active resignation request already exists for this employee.');
-
-    const noticeDuration = Number(notice_days) || 30; // Configurable notice period rule
-    const expDate = new Date(resignation_date);
-    expDate.setDate(expDate.getDate() + noticeDuration);
-    const expectedLwd = expDate.toISOString().slice(0, 10);
 
     const conn = await pool.getConnection();
     let transactionStarted = false;
@@ -140,6 +169,24 @@ router.patch(
     if (!resignation) throw new ApiError(404, 'Resignation request not found.');
 
     const finalLwd = status === 'approved' ? (approved_last_working_day || resignation.proposed_last_working_day) : null;
+    if (status === 'approved') {
+      const [[noticePeriod]] = await pool.query(
+        'SELECT notice_duration_days FROM notice_period_records WHERE resignation_id = ?',
+        [id]
+      );
+      const noticeDuration = Math.max(
+        MINIMUM_NOTICE_DAYS,
+        Number(noticePeriod?.notice_duration_days) || MINIMUM_NOTICE_DAYS
+      );
+      const resignationDate = String(resignation.resignation_date).slice(0, 10);
+      const minimumLwd = addCalendarDays(resignationDate, noticeDuration);
+      if (!isValidDate(finalLwd) || finalLwd < minimumLwd) {
+        throw new ApiError(
+          400,
+          `The approved last working day must be on or after ${minimumLwd} to meet the ${noticeDuration}-day notice period.`
+        );
+      }
+    }
 
     await pool.query(`
       UPDATE employee_resignations

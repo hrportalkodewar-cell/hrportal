@@ -23,8 +23,9 @@ import { Avatar, Badge, Button, Card, Field, Input, SectionTitle, TONE } from '.
 const COLORS = ['indigo', 'violet', 'sky', 'emerald', 'amber', 'rose', 'teal', 'orange'];
 
 export default function Settings() {
-  const { user, updateUser, refresh } = useAuth();
+  const { user, updateUser, refresh, can } = useAuth();
   const toast = useToast();
+  const canManageEmployees = can('employees.manage');
   const [account, setAccount] = useState(null);
   const [profile, setProfile] = useState({ name: user?.name || '', email: user?.email || '', avatarColor: user?.avatarColor || 'indigo' });
   const [employeeProfile, setEmployeeProfile] = useState({
@@ -74,11 +75,23 @@ export default function Settings() {
     if (!profile.name.trim()) { setProfileError('Your name cannot be empty.'); return; }
     setProfileSaving(true);
     try {
-      const res = await api.patch('/auth/profile', {
+      const payload = {
         name: profile.name,
         avatarColor: profile.avatarColor,
-        ...employeeProfile,
-      });
+        ...(employee ? {
+          fatherName: employeeProfile.fatherName,
+          motherName: employeeProfile.motherName,
+          emergencyNumber: employeeProfile.emergencyNumber,
+        } : {}),
+        ...(employee && canManageEmployees ? {
+          role: employeeProfile.role,
+          joiningDate: employeeProfile.joiningDate,
+          stipend: employeeProfile.stipend,
+          employeeCode: employeeProfile.employeeCode,
+          department: employeeProfile.department,
+        } : {}),
+      };
+      const res = await api.patch('/auth/profile', payload);
       updateUser(res.user);
       setAccount((current) => ({ ...(current || {}), user: res.user, employee: res.employee }));
       if (res.employee) {
@@ -156,19 +169,29 @@ export default function Settings() {
               </div>
 
               <div className="mt-6 border-t border-slate-100 pt-5">
-                <SectionTitle title="Personal details" description="This is how you appear across Aurora." />
+                <SectionTitle title="Personal details" description="This is how you appear across Kodewar Technologies." />
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input label="Full name" icon={UserRound} value={profile.name} onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} />
                   <Input label="Company email" icon={Mail} type="email" value={employee?.companyEmail || profile.email} disabled />
-                  <Input label="Role" icon={IdCard} value={employeeProfile.role} onChange={(e) => setEmployeeProfile((p) => ({ ...p, role: e.target.value }))} />
-                  <Input label="Father's name" value={employeeProfile.fatherName} onChange={(e) => setEmployeeProfile((p) => ({ ...p, fatherName: e.target.value }))} />
-                  <Input label="Mother's name" value={employeeProfile.motherName} onChange={(e) => setEmployeeProfile((p) => ({ ...p, motherName: e.target.value }))} />
-                  <Input label="Emergency number" type="tel" value={employeeProfile.emergencyNumber} onChange={(e) => setEmployeeProfile((p) => ({ ...p, emergencyNumber: e.target.value }))} />
-                  <Field label="Employee ID" htmlFor="settings-employee-id"><Input id="settings-employee-id" name="employee_id" value={employeeProfile.employeeCode} onChange={(e) => setEmployeeProfile((p) => ({ ...p, employeeCode: e.target.value }))} /></Field>
-                  <Field label="Department" htmlFor="settings-department"><Input id="settings-department" name="department" value={employeeProfile.department} onChange={(e) => setEmployeeProfile((p) => ({ ...p, department: e.target.value }))} /></Field>
-                  <Input label="Joining date" type="date" value={employeeProfile.joiningDate} onChange={(e) => setEmployeeProfile((p) => ({ ...p, joiningDate: e.target.value }))} />
-                  <Input label="Stipend" type="number" min="0" step="0.01" value={employeeProfile.stipend} onChange={(e) => setEmployeeProfile((p) => ({ ...p, stipend: e.target.value }))} />
+                  {employee && (
+                    <>
+                      <Input label="Father's name" value={employeeProfile.fatherName} onChange={(e) => setEmployeeProfile((p) => ({ ...p, fatherName: e.target.value }))} />
+                      <Input label="Mother's name" value={employeeProfile.motherName} onChange={(e) => setEmployeeProfile((p) => ({ ...p, motherName: e.target.value }))} />
+                      <Input label="Emergency number" type="tel" value={employeeProfile.emergencyNumber} onChange={(e) => setEmployeeProfile((p) => ({ ...p, emergencyNumber: e.target.value }))} />
+                      <Input label="Role" icon={IdCard} value={employeeProfile.role} disabled={!canManageEmployees} onChange={(e) => setEmployeeProfile((p) => ({ ...p, role: e.target.value }))} />
+                      <Field label="Employee ID" htmlFor="settings-employee-id"><Input id="settings-employee-id" name="employee_id" value={employeeProfile.employeeCode} disabled={!canManageEmployees} onChange={(e) => setEmployeeProfile((p) => ({ ...p, employeeCode: e.target.value }))} /></Field>
+                      <Field label="Department" htmlFor="settings-department"><Input id="settings-department" name="department" value={employeeProfile.department} disabled={!canManageEmployees} onChange={(e) => setEmployeeProfile((p) => ({ ...p, department: e.target.value }))} /></Field>
+                      <Input label="Joining date" type="date" value={employeeProfile.joiningDate} disabled={!canManageEmployees} onChange={(e) => setEmployeeProfile((p) => ({ ...p, joiningDate: e.target.value }))} />
+                      <Input label="Stipend" type="number" min="0" step="0.01" value={employeeProfile.stipend} disabled={!canManageEmployees} onChange={(e) => setEmployeeProfile((p) => ({ ...p, stipend: e.target.value }))} />
+                    </>
+                  )}
                 </div>
+                {employee && !canManageEmployees && (
+                  <p className="mt-3 text-[11px] text-slate-400">Employment details are view-only. Contact HR to update them.</p>
+                )}
+                {!employee && (
+                  <p className="mt-3 text-[11px] text-slate-400">Employment details are unavailable because no employee profile is linked to this account.</p>
+                )}
                 <div className="mt-4">
                   <p className="label">Avatar colour</p>
                   <div className="flex flex-wrap gap-2">
@@ -213,7 +236,7 @@ export default function Settings() {
 
         <div className="space-y-5">
           <Card className="p-6">
-            <SectionTitle title="Account overview" description="Your Aurora identity" />
+            <SectionTitle title="Account overview" description="Your Kodewar Technologies identity" />
             <div className="mt-5 flex items-center gap-3 rounded-xl bg-slate-50 p-3.5">
               <Avatar name={profile.name} color={profile.avatarColor} size="md" />
               <div className="min-w-0">

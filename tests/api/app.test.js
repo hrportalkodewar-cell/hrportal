@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSION_KEYS, ROLE_KEYS } from '../../server/src/permissions.js';
 import { NOTIFICATION_SCHEMA } from '../../server/src/notification-schema.js';
+import { removeReceipt } from '../../server/src/expense-files.js';
 
 const { poolQuery } = vi.hoisted(() => ({ poolQuery: vi.fn() }));
 const permissionOverrides = new Map();
@@ -22,7 +23,7 @@ vi.mock('../../server/src/db.js', () => ({
   testConnection: vi.fn(),
 }));
 
-const { createApp } = await import('../../server/src/app.js');
+const { createApp } = await import('../../server/src/create-app.js');
 const app = createApp();
 const password = 'isolated-test-password';
 let passwordHash;
@@ -150,18 +151,20 @@ describe('Account profile details', () => {
     expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('UPDATE hrm_employees SET'))).toBe(false);
   });
 
-  it('rejects profile updates when no employee profile is linked', async () => {
+  it('allows account profile updates when no employee profile is linked', async () => {
     const token = await tokenFor('hr');
+    poolQuery.mockClear();
     const response = await request(app)
       .patch('/api/auth/profile')
       .set('Authorization', `Bearer ${token}`)
       .send({
         name: 'Updated HR Name',
-        fatherName: 'Updated Parent',
+        avatarColor: 'sky',
       });
 
-    expect(response.status).toBe(400);
-    expect(response.body.message).toBe('No employee profile is linked to this account.');
+    expect(response.status).toBe(200);
+    expect(response.body.user).toMatchObject({ name: 'Updated HR Name', avatarColor: 'sky' });
+    expect(response.body.employee).toBeNull();
     expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO hrm_employees'))).toBe(false);
   });
 
@@ -224,7 +227,10 @@ beforeEach(() => {
     }
     if (query.startsWith('UPDATE hrm_users SET name = ?')) {
       const user = users.find((item) => item.id === Number(params[2]));
-      if (user) user.name = params[0];
+      if (user) {
+        user.name = params[0];
+        if (params[1]) user.avatar_color = params[1];
+      }
       return [{ affectedRows: 1 }, []];
     }
     if (query.startsWith('UPDATE hrm_users SET employee_id = ?')) {
@@ -474,6 +480,54 @@ describe('Backend five-role API permission matrix', () => {
     expect(poolQuery.mock.calls.filter(([sql]) => String(sql).includes('FROM hrm_payroll'))).toEqual([]);
   });
 
+  it('uses the organization date for dashboard attendance lookup', async () => {
+    permissionOverrides.set('employee', ['dashboard.view', 'attendance.self']);
+    const token = await tokenFor('employee');
+    const originalTimeZone = process.env.APP_TIME_ZONE;
+    process.env.APP_TIME_ZONE = 'Pacific/Honolulu';
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-01T04:30:00.000Z'));
+
+    try {
+      const response = await request(app).get('/api/dashboard').set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.my.todayDate).toBe('2026-03-31');
+      const todayQuery = poolQuery.mock.calls.find(([sql]) =>
+        String(sql).includes('FROM hrm_attendance WHERE employee_id = ? AND date = ?')
+      );
+      expect(todayQuery[1]).toEqual([1005, '2026-03-31']);
+    } finally {
+      vi.useRealTimers();
+      if (originalTimeZone === undefined) delete process.env.APP_TIME_ZONE;
+      else process.env.APP_TIME_ZONE = originalTimeZone;
+    }
+  });
+
+  it('weights half-day attendance as half in the organization attendance rate', async () => {
+    const token = await tokenFor('super_admin');
+    const fallback = poolQuery.getMockImplementation();
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      const query = String(sql).replace(/\s+/g, ' ').trim();
+      if (query.includes('AS active') && query.includes('FROM hrm_employees')) {
+        return [[{ total: 5, active: 5, on_leave: 0, probation: 0, new_this_month: 0 }], []];
+      }
+      if (query.includes('FROM hrm_attendance WHERE date = ?')) {
+        return [[{ present: 1, late: 1, remote: 0, half_day: 1, absent: 1, marked: 4 }], []];
+      }
+      return fallback(sql, params);
+    });
+
+    const response = await request(app).get('/api/dashboard').set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.stats).toMatchObject({
+      presentToday: 3,
+      attendanceCredit: 2.5,
+      attendanceRate: 50,
+    });
+  });
+
   it('returns an empty attendance percentage for employee profiles with no records', async () => {
     const token = await tokenFor('super_admin');
     const response = await request(app)
@@ -496,6 +550,86 @@ describe('notification authorization and persistence', () => {
 
     const response = await request(app).get('/api/notifications').set('Authorization', `Bearer ${token}`);
     expect(response.status).toBe(403);
+  });
+
+  describe('attendance absence reporting', () => {
+    it('includes unmarked eligible employees as absent on past working days only', async () => {
+      const token = await tokenFor('super_admin');
+      const fallback = poolQuery.getMockImplementation();
+      poolQuery.mockImplementation(async (sql, params = []) => {
+        if (String(sql).includes("CONCAT('absent-', e.id, '-'")) {
+          return [[{
+            id: 'absent-88-2026-12-10',
+            employee_id: 88,
+            date: '2026-12-10',
+            status: 'absent',
+            check_in: null,
+            check_out: null,
+            work_hours: 0,
+            first_name: 'Absent',
+            last_name: 'Employee',
+            employee_code: 'EMP-88',
+          }], []];
+        }
+        return fallback(sql, params);
+      });
+
+      const weekday = await request(app)
+        .get('/api/attendance?date=2026-12-10&status=absent')
+        .set('Authorization', `Bearer ${token}`);
+      const weekend = await request(app)
+        .get('/api/attendance?date=2026-12-12&status=absent')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(weekday.status).toBe(200);
+      expect(weekday.body.data).toHaveLength(1);
+      expect(weekday.body.summary.absent).toBe(1);
+      expect(weekend.status).toBe(200);
+      expect(weekend.body.data).toHaveLength(0);
+      expect(weekend.body.summary.absent).toBe(0);
+    });
+  });
+
+  describe('announcement acknowledgment visibility', () => {
+    it('includes the signed-in employee acknowledgment in the all-announcements response', async () => {
+      permissionOverrides.set('employee', ['announcements.view', 'announcements.self']);
+      const token = await tokenFor('employee');
+      const fallback = poolQuery.getMockImplementation();
+      poolQuery.mockImplementation(async (sql, params = []) => {
+        const query = String(sql).replace(/\s+/g, ' ').trim();
+        if (query.includes("WHERE status = 'scheduled' AND publish_at IS NOT NULL AND publish_at <= ?")) {
+          return [[], []];
+        }
+        if (query.includes('FROM announcements a') && query.includes('ORDER BY FIELD(a.status')) {
+          return [[{
+            id: 42,
+            title: 'Updated policy',
+            content: 'Please review the updated policy.',
+            category: 'policy',
+            audience: 'everyone',
+            status: 'published',
+            requires_acknowledgment: 1,
+            acknowledged_count: 1,
+            target_count: 3,
+          }], []];
+        }
+        if (query.includes('FROM announcement_acknowledgments WHERE employee_id = ?')) {
+          expect(params).toEqual([1005]);
+          return [[{ announcement_id: 42, acknowledged_at: '2026-12-13 09:00:00' }], []];
+        }
+        return fallback(sql, params);
+      });
+
+      const response = await request(app)
+        .get('/api/announcements')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.data[0]).toMatchObject({
+        acknowledged_count: 1,
+        my_acknowledged_at: '2026-12-13 09:00:00',
+      });
+    });
   });
 
   it('does not query leave or employee details when those grants are absent', async () => {
@@ -742,7 +876,7 @@ describe('critical module query and validation contracts', () => {
     expect(response.status).toBe(200);
   });
 
-  it('allows submitting an expense claim without a receipt', async () => {
+  it('requires a receipt when submitting a claim in a receipt-required category', async () => {
     const token = await tokenFor('employee');
     const defaultImplementation = poolQuery.getMockImplementation();
     const claim = {
@@ -757,6 +891,7 @@ describe('critical module query and validation contracts', () => {
       category_id: 3,
       department_id: 1,
       expense_code: 'EXP-202611-00042',
+      attachment_count: 0,
     };
 
     poolQuery.mockImplementation(async (sql, params = []) => {
@@ -772,11 +907,11 @@ describe('critical module query and validation contracts', () => {
       .post('/api/expenses/42/submit')
       .set('Authorization', `Bearer ${token}`);
 
-    expect(response.status).toBe(200);
-    expect(response.body.message).toBe('Expense submitted for approval.');
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Attach at least one receipt before submitting this expense.');
   });
 
-  it('creates a submitted expense claim when no receipt is attached', async () => {
+  it('uploads a receipt and creates a submitted expense claim', async () => {
     const token = await tokenFor('employee');
     const defaultImplementation = poolQuery.getMockImplementation();
     const claim = {
@@ -792,6 +927,7 @@ describe('critical module query and validation contracts', () => {
       department_id: 1,
       expense_code: 'EXP-202611-09001',
       category_name: 'Travel',
+      attachment_count: 1,
     };
 
     poolQuery.mockImplementation(async (sql, params = []) => {
@@ -806,18 +942,28 @@ describe('critical module query and validation contracts', () => {
       return defaultImplementation(sql, params);
     });
 
-    const response = await request(app)
-      .post('/api/expenses')
-      .set('Authorization', `Bearer ${token}`)
-      .field('title', 'Client visit')
-      .field('categoryId', '3')
-      .field('expenseDate', '2025-01-15')
-      .field('amount', '2000.00')
-      .field('currency', 'INR')
-      .field('purpose', 'For staying');
+    try {
+      const response = await request(app)
+        .post('/api/expenses')
+        .set('Authorization', `Bearer ${token}`)
+        .field('title', 'Client visit')
+        .field('categoryId', '3')
+        .field('expenseDate', '2025-01-15')
+        .field('amount', '2000.00')
+        .field('currency', 'INR')
+        .field('purpose', 'For staying')
+        .attach('receipts', Buffer.from('mock receipt file'), {
+          filename: 'receipt.png',
+          contentType: 'image/png',
+        });
 
-    expect(response.status).toBe(201);
-    expect(response.body.message).toBe('Expense submitted for approval.');
+      expect(response.status).toBe(201);
+      expect(response.body.message).toBe('Expense submitted for approval.');
+      expect(poolQuery.mock.calls.some(([sql]) => String(sql).startsWith('INSERT INTO expense_attachments'))).toBe(true);
+    } finally {
+      const attachmentInsert = poolQuery.mock.calls.find(([sql]) => String(sql).startsWith('INSERT INTO expense_attachments'));
+      if (attachmentInsert) removeReceipt(attachmentInsert[1][2]);
+    }
   });
 
   it('downloads a PDF expense statement for an employee', async () => {
@@ -1198,6 +1344,72 @@ describe('self-service data boundaries', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.message).toMatch(/No employee profile/i);
+  });
+
+  it('enforces a 30-day minimum and stores the expected last working day', async () => {
+    const token = await tokenFor('employee');
+    poolQuery.mockClear();
+    const payload = {
+      resignation_date: '2026-12-10',
+      proposed_last_working_day: '2027-01-03',
+      reason: 'Personal reasons',
+      notice_days: 30,
+    };
+
+    const earlyDate = await request(app)
+      .post('/api/offboarding/resignations')
+      .set('Authorization', `Bearer ${token}`)
+      .send(payload);
+    expect(earlyDate.status).toBe(400);
+    expect(earlyDate.body.message).toContain('2027-01-09');
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO employee_resignations'))).toBe(false);
+
+    const shortDuration = await request(app)
+      .post('/api/offboarding/resignations')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...payload, proposed_last_working_day: '2027-01-09', notice_days: 29 });
+    expect(shortDuration.status).toBe(400);
+    expect(shortDuration.body.message).toMatch(/at least 30 calendar days/i);
+
+    const valid = await request(app)
+      .post('/api/offboarding/resignations')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...payload, proposed_last_working_day: '2027-01-09' });
+    expect(valid.status).toBe(201);
+    const noticeInsert = poolQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO notice_period_records'));
+    expect(noticeInsert[1]).toContain('2027-01-09');
+  });
+
+  it('prevents HR from approving a last working day before the minimum notice date', async () => {
+    const token = await tokenFor('super_admin');
+    const fallback = poolQuery.getMockImplementation();
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      const query = String(sql).replace(/\s+/g, ' ').trim();
+      if (query.startsWith('SELECT * FROM employee_resignations WHERE id = ?')) {
+        return [[{
+          id: 73,
+          employee_id: 1005,
+          resignation_date: '2026-12-10',
+          proposed_last_working_day: '2027-01-03',
+          status: 'pending',
+        }], []];
+      }
+      if (query.startsWith('SELECT notice_duration_days FROM notice_period_records')) {
+        return [[{ notice_duration_days: 30 }], []];
+      }
+      return fallback(sql, params);
+    });
+
+    const response = await request(app)
+      .patch('/api/offboarding/resignations/73/review')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'approved', approved_last_working_day: '2027-01-03' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toContain('2027-01-09');
+    expect(poolQuery.mock.calls.some(([sql]) =>
+      String(sql).includes('UPDATE employee_resignations SET status = ?')
+    )).toBe(false);
   });
 });
 

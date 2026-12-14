@@ -1,5 +1,8 @@
 import PDFDocument from 'pdfkit';
 
+const normalizeCompanyName = (value) =>
+  String(value ?? '').replace(/Aurora Labs/g, 'Kodewar Technologies');
+
 /**
  * Generates an Offer Letter PDF stream/buffer.
  */
@@ -16,7 +19,7 @@ export function generateOfferLetterPdf(offer) {
       });
 
       // Header Brand
-      doc.fillColor('#0f172a').fontSize(22).font('Helvetica-Bold').text('Aurora Labs', 50, 50);
+      doc.fillColor('#0f172a').fontSize(22).font('Helvetica-Bold').text('Kodewar Technologies', 50, 50);
       doc.fillColor('#64748b').fontSize(10).font('Helvetica').text('People, beautifully managed', 50, 75);
 
       // Offer metadata right aligned
@@ -41,7 +44,7 @@ export function generateOfferLetterPdf(offer) {
       doc.moveDown(0.8);
       doc.text(
         `We are thrilled to extend an offer of employment to you for the position of ` +
-        `${offer.job_title} at Aurora Labs${offer.department_name ? ` in the ${offer.department_name} team` : ''}. ` +
+        `${offer.job_title} at Kodewar Technologies${offer.department_name ? ` in the ${offer.department_name} team` : ''}. ` +
         `We were thoroughly impressed by your background, professional accomplishments, and the energy you shared during the interview process.`,
         { align: 'justify', lineGap: 3 }
       );
@@ -102,7 +105,7 @@ export function generateOfferLetterPdf(offer) {
         doc.moveDown(0.8);
         doc.font('Helvetica-Bold').text('Terms and Conditions:');
         doc.moveDown(0.3);
-        doc.font('Helvetica').text(offer.terms, { lineGap: 2 });
+        doc.font('Helvetica').text(normalizeCompanyName(offer.terms), { lineGap: 2 });
       }
 
       // Signatures
@@ -111,7 +114,7 @@ export function generateOfferLetterPdf(offer) {
 
       doc.font('Helvetica').text('Sincerely,');
       doc.moveDown(1.8);
-      doc.font('Helvetica-Bold').text('Aurora Labs People Operations Team');
+      doc.font('Helvetica-Bold').text('Kodewar Technologies People Operations Team');
       doc.font('Helvetica').text('HR & Talent Acquisition Group');
 
       doc.end();
@@ -133,10 +136,10 @@ export function generateExitDocPdf(record) {
       doc.on('data', buffers.push.bind(buffers));
       doc.on('end', () => resolve(Buffer.concat(buffers)));
 
-      doc.fillColor('#0f172a').fontSize(22).font('Helvetica-Bold').text('Aurora Labs', 50, 50);
+      doc.fillColor('#0f172a').fontSize(22).font('Helvetica-Bold').text('Kodewar Technologies', 50, 50);
       doc.fillColor('#64748b').fontSize(10).font('Helvetica').text('People, beautifully managed', 50, 75);
 
-      doc.fillColor('#334155').fontSize(11).font('Helvetica-Bold').text(String(record.title || record.doc_type).toUpperCase(), 300, 50, { align: 'right' });
+      doc.fillColor('#334155').fontSize(11).font('Helvetica-Bold').text(normalizeCompanyName(record.title || record.doc_type).toUpperCase(), 300, 50, { align: 'right' });
       doc.fillColor('#64748b').font('Helvetica').text(`Doc No: ${record.document_number}`, 300, 65, { align: 'right' });
       doc.text(`Date: ${new Date().toLocaleDateString()}`, 300, 80, { align: 'right' });
 
@@ -154,7 +157,7 @@ export function generateExitDocPdf(record) {
 
       if (record.doc_type === 'relieving_letter') {
         doc.fontSize(11).font('Helvetica').text(
-          `This is to certify that ${empName} (Employee Code: ${record.employee_code || 'N/A'}) was employed with Aurora Labs as ${designation}${dept} from ${joinDate} to ${exitDate}.`,
+          `This is to certify that ${empName} (Employee Code: ${record.employee_code || 'N/A'}) was employed with Kodewar Technologies as ${designation}${dept} from ${joinDate} to ${exitDate}.`,
           { align: 'justify', lineGap: 4 }
         );
         doc.moveDown(1);
@@ -175,13 +178,13 @@ export function generateExitDocPdf(record) {
         );
       } else {
         doc.fontSize(11).font('Helvetica').text(
-          record.content_html || `This document confirms the exit formalities and settlement for ${empName} with Aurora Labs on ${exitDate}.`,
+          normalizeCompanyName(record.content_html || `This document confirms the exit formalities and settlement for ${empName} with Kodewar Technologies on ${exitDate}.`),
           { align: 'justify', lineGap: 4 }
         );
       }
 
       doc.moveDown(2.5);
-      doc.font('Helvetica-Bold').text('For Aurora Labs,');
+      doc.font('Helvetica-Bold').text('For Kodewar Technologies,');
       doc.moveDown(2);
       doc.font('Helvetica-Bold').text('Authorized Signatory');
       doc.font('Helvetica').text('Human Resources & People Operations');

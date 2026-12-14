@@ -76,18 +76,23 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-white lg:grid lg:grid-cols-[1.05fr_1fr]">
+    <div className="min-h-screen bg-white lg:grid lg:h-screen lg:grid-cols-[1.05fr_1fr] lg:overflow-hidden">
       {/* ---------------------------------------------------------- */}
       {/* Brand panel                                                */}
       {/* ---------------------------------------------------------- */}
-      <div className="relative hidden overflow-hidden bg-[#070b1a] lg:flex lg:flex-col lg:justify-between lg:p-10 xl:p-14">
-        {/* Crisp background container: cover with right-bottom positioning to keep the laptop and neon curves fully in frame without cropping or extreme zoom */}
-        <div 
+      <div className="relative hidden overflow-hidden bg-[#070b1a] lg:flex lg:h-full lg:flex-col lg:justify-between lg:p-10 xl:p-14">
+        {/* Blurred backdrop fills any letterbox space so the sharp image can be zoomed out without empty gaps */}
+        <div
+          className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-60 blur-2xl"
+          style={{ backgroundImage: "url('/login-hero-bg.jpg')" }}
+        />
+        {/* Main image: zoomed out so the full desk scene, laptop and neon curves stay in frame */}
+        <div
           className="pointer-events-none absolute inset-0 bg-no-repeat transition-all duration-500 opacity-95"
-          style={{ 
+          style={{
             backgroundImage: "url('/login-hero-bg.jpg')",
-            backgroundSize: 'cover',
-            backgroundPosition: 'right 20% center',
+            backgroundSize: '112% auto',
+            backgroundPosition: 'center 55%',
             imageRendering: '-webkit-optimize-contrast'
           }}
         />
@@ -117,7 +122,7 @@ export default function Login() {
             <br />
             Every People.
             <br />
-            <span className="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-cyan-300 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-slate-200 via-white to-slate-400 bg-clip-text text-transparent">
               Greater Together.
             </span>
           </h1>
@@ -132,57 +137,57 @@ export default function Login() {
               {
                 icon: Users2,
                 title: 'Employee & Workforce Management',
-                glow: 'from-violet-500/20 to-purple-600/10 border-violet-500/30',
-                iconColor: 'text-violet-300',
+                glow: 'from-white/[0.14] to-white/[0.02] border-white/25',
+                iconColor: 'text-white',
               },
               {
                 icon: GraduationCap,
                 title: 'Student & Learning Management',
-                glow: 'from-indigo-500/20 to-blue-600/10 border-indigo-500/30',
-                iconColor: 'text-indigo-300',
+                glow: 'from-slate-200/[0.12] to-slate-400/[0.02] border-slate-300/25',
+                iconColor: 'text-slate-100',
               },
               {
                 icon: CalendarCheck2,
                 title: 'Attendance & Leave Tracking',
-                glow: 'from-fuchsia-500/20 to-pink-600/10 border-fuchsia-500/30',
-                iconColor: 'text-fuchsia-300',
+                glow: 'from-gray-200/[0.12] to-gray-400/[0.02] border-gray-300/25',
+                iconColor: 'text-gray-200',
               },
               {
                 icon: Coins,
                 title: 'Payroll & Finance Management',
-                glow: 'from-cyan-500/20 to-teal-600/10 border-cyan-500/30',
-                iconColor: 'text-cyan-300',
+                glow: 'from-zinc-200/[0.12] to-zinc-500/[0.02] border-zinc-300/25',
+                iconColor: 'text-zinc-200',
               },
               {
                 icon: LineChart,
                 title: 'Performance & Productivity',
-                glow: 'from-purple-500/20 to-pink-600/10 border-purple-500/30',
-                iconColor: 'text-purple-300',
+                glow: 'from-neutral-200/[0.12] to-neutral-500/[0.02] border-neutral-300/25',
+                iconColor: 'text-neutral-200',
               },
               {
                 icon: Layers,
                 title: 'Training & Development',
-                glow: 'from-blue-500/20 to-indigo-600/10 border-blue-500/30',
-                iconColor: 'text-blue-300',
+                glow: 'from-stone-200/[0.12] to-stone-500/[0.02] border-stone-300/25',
+                iconColor: 'text-stone-200',
               },
               {
                 icon: Network,
                 title: 'Organization Management',
-                glow: 'from-violet-500/20 to-fuchsia-600/10 border-violet-500/30',
-                iconColor: 'text-violet-300',
+                glow: 'from-white/[0.10] to-white/[0.01] border-white/20',
+                iconColor: 'text-slate-100',
               },
               {
                 icon: ShieldCheck,
                 title: 'Administration & Analytics',
-                glow: 'from-teal-500/20 to-cyan-600/10 border-teal-500/30',
-                iconColor: 'text-teal-300',
+                glow: 'from-slate-300/[0.10] to-slate-500/[0.01] border-slate-400/25',
+                iconColor: 'text-slate-200',
               },
             ].map((card) => {
               const Icon = card.icon;
               return (
                 <div
                   key={card.title}
-                  className={`group relative flex flex-col items-center justify-center rounded-2xl border ${card.glow} bg-gradient-to-b bg-ink-950/70 p-3 text-center shadow-lg backdrop-blur-md transition-all hover:scale-[1.03] hover:border-violet-400/50 hover:bg-ink-900/90`}
+                  className={`group relative flex flex-col items-center justify-center rounded-2xl border ${card.glow} bg-gradient-to-b bg-ink-950/70 p-3 text-center shadow-lg backdrop-blur-md transition-all hover:scale-[1.03] hover:border-white/50 hover:bg-white/[0.06]`}
                 >
                   <div className="mb-2 grid h-9 w-9 place-items-center rounded-xl bg-white/[0.06] shadow-inner group-hover:bg-white/[0.12] transition">
                     <Icon size={18} className={card.iconColor} />
@@ -206,7 +211,7 @@ export default function Login() {
       {/* ---------------------------------------------------------- */}
       {/* Form panel                                                 */}
       {/* ---------------------------------------------------------- */}
-      <div className="relative flex min-h-screen flex-col justify-center overflow-hidden bg-slate-900/5 px-4 py-8 sm:px-8 lg:px-10 xl:px-14">
+      <div className="relative flex min-h-screen flex-col justify-center overflow-hidden bg-slate-900/5 px-4 py-8 sm:px-8 lg:h-full lg:min-h-0 lg:px-10 lg:py-6 xl:px-14">
         {/* Modern ambient glass glow effects */}
         <div className="pointer-events-none absolute -right-20 -top-20 h-80 w-80 rounded-full bg-violet-400/20 blur-3xl" />
         <div className="pointer-events-none absolute -left-20 bottom-10 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
@@ -218,16 +223,16 @@ export default function Login() {
           </div>
 
           {/* Frosted Glass Card Container */}
-          <div className="relative overflow-hidden rounded-3xl border border-white/80 bg-white/70 p-7 shadow-[0_20px_50px_rgba(15,23,42,0.1)] backdrop-blur-xl sm:p-9">
+          <div className="relative overflow-hidden rounded-3xl border border-white/80 bg-white/70 p-6 shadow-[0_20px_50px_rgba(15,23,42,0.1)] backdrop-blur-xl sm:p-7">
             {/* Soft inner glow gradient */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/60 via-transparent to-white/40" />
 
             <div className="relative z-10">
-              <div className="mb-6">
-                <div className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-violet-500/20 bg-gradient-to-tr from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-500/25">
-                  <ShieldCheck size={23} />
+              <div className="mb-5">
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-violet-500/20 bg-gradient-to-tr from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-500/25">
+                  <ShieldCheck size={22} />
                 </div>
-                <h2 className="font-display text-[28px] font-extrabold tracking-tight text-ink-900 sm:text-[32px]">
+                <h2 className="font-display text-[26px] font-extrabold tracking-tight text-ink-900 sm:text-[30px]">
                   Welcome back
                 </h2>
                 <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-500">
@@ -235,7 +240,7 @@ export default function Login() {
                 </p>
               </div>
 
-              <form onSubmit={submit} className="space-y-4">
+              <form onSubmit={submit} className="space-y-3.5">
                 <div>
                   <label className="label" htmlFor="login-email">Work email</label>
                   <div className="relative">
@@ -326,7 +331,7 @@ export default function Login() {
               </form>
 
               {/* Quick Role Fill Dropdown for Testing */}
-              <div className="mt-5 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md">
+              <div className="mt-4 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md">
                 <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-slate-500">
                   <span className="flex items-center gap-1.5 text-violet-700">
                     <UserCheck size={13} />
@@ -361,7 +366,7 @@ export default function Login() {
             </div>
           </div>
 
-          <p className="mt-6 text-center text-[11.5px] text-slate-400">
+          <p className="mt-4 text-center text-[11.5px] text-slate-400">
             Protected by enterprise-grade security · © {new Date().getFullYear()} Kodewar Technologies
           </p>
         </div>

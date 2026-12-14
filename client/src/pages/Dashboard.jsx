@@ -247,7 +247,9 @@ function ManagerDashboard({ data, user, refresh }) {
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <p className="font-display text-[28px] font-extrabold leading-none text-ink-900">{markedToday ? `${s.attendanceRate}%` : '— %'}</p>
-              <p className="mt-1 text-center text-[10.5px] font-medium text-slate-400">{markedToday ? `${markedToday} of ${s.activeEmployees}` : 'No attendance records yet'}</p>
+              <p className="mt-1 text-center text-[10.5px] font-medium text-slate-400">
+                {markedToday ? `${Number(s.attendanceCredit).toLocaleString('en-US', { maximumFractionDigits: 1 })} of ${s.activeEmployees} employee equivalents` : 'No attendance records yet'}
+              </p>
             </div>
           </div>
           <div className="mt-4 space-y-2.5">

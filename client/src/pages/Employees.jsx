@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import {
@@ -136,25 +136,31 @@ export default function Employees() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ data: [], pagination: null, stats: null });
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deactivating, setDeactivating] = useState(null);
   const [profileId, setProfileId] = useState(null);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const currentRequestId = ++requestId.current;
     try {
-      setLoading(true);
+      setRefreshing(true);
       const params = new URLSearchParams({ page, limit: 9, sort });
       if (search.trim()) params.set('search', search.trim());
       if (department) params.set('department', department);
       if (status) params.set('status', status);
       const res = await api.get(`/employees?${params}`);
-      setData(res);
+      if (currentRequestId === requestId.current) setData(res);
     } catch (err) {
-      toast.error(err.message);
+      if (currentRequestId === requestId.current) toast.error(err.message);
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [page, sort, search, department, status, toast]);
 
@@ -263,6 +269,10 @@ export default function Employees() {
           </div>
         )}
       </Card>
+
+      {refreshing && !loading && (
+        <p role="status" className="text-right text-xs text-slate-400">Updating results…</p>
+      )}
 
       {loading ? (
         <LoadingBlock label="Loading your team…" />

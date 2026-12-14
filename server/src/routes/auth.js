@@ -126,8 +126,6 @@ router.patch(
       !req.permissions.includes('employees.manage')
     )
       throw new ApiError(403, 'You do not have permission to change employee details.');
-    if (!req.user.employeeId)
-      throw new ApiError(400, 'No employee profile is linked to this account.');
 
     if (name !== undefined && !String(name).trim()) throw new ApiError(400, 'Name cannot be empty.');
     if (name !== undefined && String(name).trim().length > 100)
@@ -182,18 +180,20 @@ router.patch(
         req.user.id,
       ]);
 
+      const employeeId = req.user.employeeId;
       let departmentId = null;
-      if (department !== undefined && departmentName) {
+      if (employeeId && department !== undefined && departmentName) {
         const [[row]] = await conn.query('SELECT id FROM hrm_departments WHERE name = ? LIMIT 1', [departmentName]);
         if (!row) throw new ApiError(400, 'Department not found. Enter an existing department name.');
         departmentId = row.id;
       }
 
-      const employeeId = req.user.employeeId;
-      const updates = employeeValues.filter(([field]) => body[field] !== undefined);
+      const updates = employeeId
+        ? employeeValues.filter(([field]) => body[field] !== undefined)
+        : [];
       const assignments = [];
       const values = [];
-      if (name !== undefined) {
+      if (employeeId && name !== undefined) {
         assignments.push('first_name = ?', 'last_name = ?');
         values.push(firstName, lastName);
       }
@@ -201,7 +201,7 @@ router.patch(
         assignments.push(`${column} = ?`);
         values.push(field === 'stipend' && body[field] !== '' ? Number(body[field]) : nullableValue(body[field]));
       }
-      if (department !== undefined) {
+      if (employeeId && department !== undefined) {
         assignments.push('department_id = ?');
         values.push(departmentId);
       }

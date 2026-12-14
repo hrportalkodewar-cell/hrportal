@@ -650,7 +650,7 @@ router.get(
     );
     await audit(req, { action: 'helpdesk.reports.export', entity: 'helpdesk_ticket', details: { rows: report.tickets.length } });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="aurora-helpdesk-report.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="kodewar-helpdesk-report.csv"');
     res.send(csv);
   })
 );
