@@ -5,7 +5,7 @@ import { AlertTriangle, BarChart3, CheckCircle2, ChevronRight, Download, FileTex
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
 import { Avatar, Button, Card, EmptyState, LoadingBlock, Progress, SectionTitle, StatCard } from '../../components/ui';
-import { DocumentDetailModal, EmployeeDocumentsModal } from './document-ui';
+import { DocumentDetailModal, EmployeeDocumentsModal, UploadDocumentModal } from './document-ui';
 
 const COLORS = ['#10b981', '#f59e0b', '#f43f5e', '#6366f1', '#0ea5e9'];
 
@@ -18,6 +18,9 @@ export default function DocumentReports() {
   const [employeeFile, setEmployeeFile] = useState(null);
   const [selected, setSelected] = useState(null);
   const [docRefresh, setDocRefresh] = useState(0);
+  const [categories, setCategories] = useState([]);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadEmployee, setUploadEmployee] = useState(null);
 
   const toggleExpanded = (key) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
   const listClass = (key) =>
@@ -37,6 +40,12 @@ export default function DocumentReports() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    api.get('/documents/categories')
+      .then((res) => setCategories(res.data || []))
+      .catch((err) => toast.error(err.message));
+  }, [toast]);
 
   const exportCsv = async (type) => {
     setExporting(type);
@@ -309,6 +318,24 @@ export default function DocumentReports() {
         refreshKey={docRefresh}
         onClose={() => setEmployeeFile(null)}
         onOpenDocument={(uid) => setSelected(uid)}
+        onUpload={(employee) => {
+          setUploadEmployee(employee?.employee_id ?? employee?.id ?? null);
+          setEmployeeFile(null);
+          setUploadOpen(true);
+        }}
+      />
+      <UploadDocumentModal
+        open={uploadOpen}
+        onClose={() => {
+          setUploadOpen(false);
+          setUploadEmployee(null);
+        }}
+        onSaved={() => {
+          setDocRefresh((value) => value + 1);
+          load();
+        }}
+        categories={categories}
+        fixedEmployeeId={uploadEmployee}
       />
       <DocumentDetailModal
         open={Boolean(selected)}

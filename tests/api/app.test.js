@@ -588,6 +588,41 @@ describe('notification authorization and persistence', () => {
       expect(weekend.body.data).toHaveLength(0);
       expect(weekend.body.summary.absent).toBe(0);
     });
+
+    it('includes unmarked absences in monthly attendance results', async () => {
+      const token = await tokenFor('hr');
+      const fallback = poolQuery.getMockImplementation();
+      poolQuery.mockImplementation(async (sql, params = []) => {
+        const query = String(sql).replace(/\s+/g, ' ').trim();
+        if (query.includes('CONCAT(') && query.includes('FROM (SELECT ? AS date') && query.includes('absent_dates')) {
+          expect(params).toContain('2026-01-01');
+          return [[{
+            id: 'absent-88-2026-01-01',
+            employee_id: 88,
+            date: '2026-01-01',
+            status: 'absent',
+            check_in: null,
+            check_out: null,
+            work_hours: 0,
+            first_name: 'Absent',
+            last_name: 'Employee',
+            employee_code: 'EMP-88',
+          }], []];
+        }
+        return fallback(sql, params);
+      });
+
+      const response = await request(app)
+        .get('/api/attendance?month=2026-01')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.data).toContainEqual(expect.objectContaining({
+        date: '2026-01-01',
+        status: 'absent',
+      }));
+      expect(response.body.summary.absent).toBe(1);
+    });
   });
 
   describe('announcement acknowledgment visibility', () => {

@@ -64,28 +64,32 @@ router.get(
           ? 'e.join_date ASC'
           : 'e.join_date DESC, e.id DESC';
 
-    const [[countRow]] = await pool.query(
-      `SELECT COUNT(*) AS total FROM hrm_employees e ${clause}`,
-      params
-    );
-    const [data] = await pool.query(
-      `${SELECT} ${clause} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
-      [...params, limit, offset]
-    );
+    const [countResult, dataResult, statsResult] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*) AS total FROM hrm_employees e ${clause}`,
+        params
+      ),
+      pool.query(
+        `${SELECT} ${clause} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+      pool.query(`
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(status = 'active'), 0) AS active,
+               COALESCE(SUM(status = 'on-leave'), 0) AS on_leave,
+               COALESCE(SUM(status = 'probation'), 0) AS probation,
+               COALESCE(SUM(join_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01') AND join_date <= CURDATE()
+                            AND join_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH)), 0) AS new_this_month
+        FROM hrm_employees
+      `),
+    ]);
+    const countRow = countResult[0][0];
+    const data = dataResult[0];
+    const stats = statsResult[0][0];
 
     if (!req.permissions.includes('payroll.view_all')) {
       for (const row of data) delete row.salary;
     }
-
-    const [[stats]] = await pool.query(`
-      SELECT COUNT(*) AS total,
-             COALESCE(SUM(status = 'active'), 0) AS active,
-             COALESCE(SUM(status = 'on-leave'), 0) AS on_leave,
-             COALESCE(SUM(status = 'probation'), 0) AS probation,
-             COALESCE(SUM(join_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01') AND join_date <= CURDATE()
-                          AND join_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH)), 0) AS new_this_month
-      FROM hrm_employees
-    `);
 
     res.json({
       data,

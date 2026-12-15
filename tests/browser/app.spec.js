@@ -567,6 +567,177 @@ test('employee attendance calendar navigates months and stays responsive', async
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
 });
 
+test('employee document upload hides relieving and experience letter categories', async ({ page }) => {
+  await mockApi(page, 'employee');
+  await page.route('**/api/documents/categories', (route) => route.fulfill({
+    json: {
+      data: [
+        { id: 1, name: 'Relieving Letter', slug: 'relieving-letter', group_name: 'Employment Documents', is_active: 1 },
+        { id: 2, name: 'Experience Letter', slug: 'experience-letter', group_name: 'Employment Documents', is_active: 1 },
+        { id: 3, name: 'Photograph', slug: 'photograph', group_name: 'Identity Documents', is_active: 1 },
+      ],
+    },
+  }));
+  await signIn(page, 'employee');
+  await page.goto('/documents/my');
+  await page.getByRole('button', { name: 'Upload document' }).first().click();
+
+  const category = page.getByLabel('Document category');
+  await expect(category.locator('option[value="1"]')).toHaveCount(0);
+  await expect(category.locator('option[value="2"]')).toHaveCount(0);
+  await expect(category.locator('option[value="3"]')).toHaveCount(1);
+});
+
+test('pending verification employee upload opens with the selected employee', async ({ page }) => {
+  let uploadedEmployeeId = '';
+  await mockApi(page, 'super_admin');
+  await page.route('**/api/documents/directory**', (route) => route.fulfill({
+    json: {
+      data: [{
+        employee_id: 1005,
+        employee_name: 'King Kong',
+        employee_code: 'EMP-1031',
+        department_name: 'Marketing',
+        pending: 1,
+        total: 1,
+      }],
+      totalEmployees: 1,
+      totalDocuments: 1,
+    },
+  }));
+  await page.route('**/api/documents/categories', (route) => route.fulfill({
+    json: { data: [{ id: 1, name: 'Photograph', slug: 'photograph', group_name: 'Identity Documents', is_active: 1 }] },
+  }));
+  await page.route('**/api/documents/employee/1005/summary', (route) => route.fulfill({
+    json: { summary: { total: 1, verified: 0, pending: 1, missing: 0 }, documents: [], required: [] },
+  }));
+  await page.route('**/api/documents', async (route) => {
+    const body = route.request().postDataBuffer().toString();
+    uploadedEmployeeId = body.match(/name="employeeId"\r\n\r\n([^\r\n]+)/)?.[1] || '';
+    await route.fulfill({ json: { message: 'Document uploaded.', document: {} } });
+  });
+  await signIn(page, 'super_admin');
+  await page.goto('/documents/pending-verification');
+
+  await page.getByRole('button', { name: /King Kong/ }).click();
+  await page.getByRole('button', { name: 'Upload document', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Upload document' })).toBeVisible();
+  await page.getByLabel('Document category').selectOption('1');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'proof.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('test document'),
+  });
+  await page.getByRole('button', { name: 'Upload document', exact: true }).click();
+  await expect.poll(() => uploadedEmployeeId).toBe('1005');
+});
+
+test('document reports employee upload uses the selected employee', async ({ page }) => {
+  let uploadedEmployeeId = '';
+  await mockApi(page, 'super_admin');
+  await page.route('**/api/documents/reports', (route) => route.fulfill({
+    json: {
+      summary: {},
+      byCategory: [],
+      byStatus: [],
+      byDepartment: [],
+      expiryEmployees: [{
+        employee_id: 1005,
+        employee_name: 'King Kong',
+        employee_code: 'EMP-1031',
+        department_name: 'Marketing',
+        total: 1,
+        expired: 0,
+        expiring: 1,
+      }],
+      rejectedEmployees: [],
+      missingEmployees: [],
+    },
+  }));
+  await page.route('**/api/documents/categories', (route) => route.fulfill({
+    json: { data: [{ id: 1, name: 'Photograph', slug: 'photograph', group_name: 'Identity Documents', is_active: 1 }] },
+  }));
+  await page.route('**/api/documents/employee/1005/summary', (route) => route.fulfill({
+    json: { summary: { total: 1, verified: 0, pending: 0, missing: 0 }, documents: [], required: [] },
+  }));
+  await page.route('**/api/documents', async (route) => {
+    const body = route.request().postDataBuffer().toString();
+    uploadedEmployeeId = body.match(/name="employeeId"\r\n\r\n([^\r\n]+)/)?.[1] || '';
+    await route.fulfill({ json: { message: 'Document uploaded.', document: {} } });
+  });
+  await signIn(page, 'super_admin');
+  await page.goto('/documents/reports');
+
+  await page.getByRole('button', { name: /King Kong/ }).click();
+  await page.getByRole('button', { name: 'Upload document', exact: true }).click();
+  await page.getByLabel('Document category').selectOption('1');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'proof.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('test document'),
+  });
+  await page.getByRole('button', { name: 'Upload document', exact: true }).click();
+
+  await expect.poll(() => uploadedEmployeeId).toBe('1005');
+});
+
+test('helpdesk request timestamps display in the organization timezone', async ({ page }) => {
+  await mockApi(page, 'employee');
+  await page.route('**/api/helpdesk/my-tickets**', (route) => route.fulfill({
+    json: {
+      data: [{
+        id: 1,
+        ticket_number: 'HR-2026-0003',
+        subject: 'Salary not credited',
+        category_name: 'Payroll & Salary',
+        status: 'open',
+        status_label: 'Open',
+        priority: 'high',
+        priority_label: 'High',
+        created_at: '2026-12-15 06:07:00',
+        updated_at: '2026-12-15 06:07:00',
+      }],
+      summary: { total: 1, open: 1, unresolved: 1 },
+      pagination: { page: 1, pages: 1, total: 1, limit: 15 },
+    },
+  }));
+  await signIn(page, 'employee');
+  await page.goto('/helpdesk/my');
+
+  await expect(page.getByText(/Submitted Dec 15, 2026, 11:37 AM/)).toBeVisible();
+});
+
+test('employee attendance average excludes records with no completed work hours', async ({ page }) => {
+  await mockApi(page, 'employee');
+  await page.route('**/api/attendance**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/attendance/me/today') {
+      return route.fulfill({ json: { record: null } });
+    }
+
+    const month = new Date();
+    const monthKey = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
+    return route.fulfill({
+      json: {
+        data: [
+          { id: 1, date: `${monthKey}-01`, status: 'present', work_hours: 2.2 },
+          { id: 2, date: `${monthKey}-02`, status: 'present', work_hours: 0 },
+        ],
+        employeeStartDate: `${monthKey}-01`,
+        holidays: [],
+        approvedLeaves: [],
+      },
+    });
+  });
+  await signIn(page, 'employee');
+  await page.goto('/attendance');
+
+  await expect(
+    page.getByText('Avg. hours', { exact: true }).locator('..').getByText('2.2h', { exact: true })
+  ).toBeVisible();
+});
+
 for (const role of ['super_admin', 'ceo', 'administration', 'hr']) {
   test(`${roleNames[role]} performance dashboard keeps organisation-wide metrics`, async ({ page }) => {
     await mockApi(page, role);
@@ -772,4 +943,43 @@ test('notification bell shows unread items while the inbox keeps read history', 
 
   await page.getByRole('button', { name: 'View all notifications' }).click();
   await expect(page.locator('main').getByText('Welcome update')).toBeVisible();
+});
+
+test('marking notifications read updates the bell without a browser refresh', async ({ page }) => {
+  let readAt = null;
+  const notification = {
+    id: 501,
+    type: 'leave',
+    title: 'Leave request update',
+    body: 'Your leave request is awaiting review.',
+    to: '/leaves',
+    createdAt: '2026-11-01',
+  };
+  await mockApi(page, 'hr');
+  await page.route('**/api/notifications**', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'PATCH') {
+      readAt = new Date().toISOString();
+      return route.fulfill({ json: { message: 'Notification marked as read.' } });
+    }
+
+    if (url.pathname === '/api/notifications/unread-count') {
+      return route.fulfill({ json: { count: readAt ? 0 : 1 } });
+    }
+
+    const isUnread = url.searchParams.get('filter') === 'unread';
+    const items = isUnread && readAt ? [] : [{ ...notification, readAt }];
+    return route.fulfill({ json: { items, count: items.length, unreadCount: readAt ? 0 : 1 } });
+  });
+  await signIn(page, 'hr');
+
+  await page.getByRole('button', { name: 'Notifications, 1 unread' }).click();
+  await expect(page.getByText('Leave request update')).toBeVisible();
+  await page.getByRole('button', { name: 'View all notifications' }).click();
+  await page.getByRole('button', { name: 'Mark all as read' }).click();
+
+  const bell = page.getByRole('button', { name: 'Notifications, 0 unread' });
+  await expect(bell).toBeVisible();
+  await bell.click();
+  await expect(page.getByText('You’re all caught up.')).toBeVisible();
 });

@@ -158,6 +158,60 @@ router.get(
       rows = [...rows, ...unmarkedEmployees];
     }
 
+    if (canViewAll && !date && (!status || status === 'absent')) {
+      const lastAbsenceDate = rangeLast < organizationDate ? rangeLast : organizationDate;
+      const absentDates = [];
+      if (isValidDate(rangeFirst) && isValidDate(lastAbsenceDate) && rangeFirst <= lastAbsenceDate) {
+        const current = new Date(`${rangeFirst}T00:00:00.000Z`);
+        const end = new Date(`${lastAbsenceDate}T00:00:00.000Z`);
+        while (current <= end) {
+          const currentDate = current.toISOString().slice(0, 10);
+          const currentWeekday = current.getUTCDay();
+          const isPastOrAfterCutoff = currentDate < organizationDate
+            || isAfterAttendanceCutoff(organizationTime);
+          if (
+            currentWeekday !== 0
+            && currentWeekday !== 6
+            && isPastOrAfterCutoff
+            && !holidays.includes(currentDate)
+          ) {
+            absentDates.push(currentDate);
+          }
+          current.setUTCDate(current.getUTCDate() + 1);
+        }
+      }
+
+      if (absentDates.length) {
+        const dateSelects = absentDates.map(() => 'SELECT ? AS date').join(' UNION ALL ');
+        const departmentClause = departmentId ? 'AND e.department_id = ?' : '';
+        const absentParams = [...absentDates];
+        if (departmentId) absentParams.push(Number(departmentId));
+        const [unmarkedEmployees] = await pool.query(
+          `SELECT CONCAT('absent-', e.id, '-', absent_dates.date) AS id, e.id AS employee_id,
+                  absent_dates.date AS date, NULL AS check_in, NULL AS check_out,
+                  'absent' AS status, 0 AS work_hours, NULL AS notes, e.first_name, e.last_name,
+                  e.employee_code, e.designation, e.avatar_color,
+                  d.name AS department_name, d.color AS department_color
+           FROM (${dateSelects}) absent_dates
+           JOIN hrm_employees e ON e.status IN ('active','probation') AND e.join_date <= absent_dates.date
+           LEFT JOIN hrm_departments d ON d.id = e.department_id
+           LEFT JOIN hrm_attendance a ON a.employee_id = e.id AND a.date = absent_dates.date
+           WHERE a.employee_id IS NULL ${departmentClause}
+             AND NOT EXISTS (
+               SELECT 1 FROM hrm_leaves l
+               WHERE l.employee_id = e.id AND l.status = 'approved'
+                 AND l.start_date <= absent_dates.date AND l.end_date >= absent_dates.date
+             )
+           ORDER BY absent_dates.date DESC, e.first_name ASC`,
+          absentParams
+        );
+        rows = [...rows, ...unmarkedEmployees].sort((left, right) => {
+          const dateOrder = String(right.date).slice(0, 10).localeCompare(String(left.date).slice(0, 10));
+          return dateOrder || String(left.first_name || '').localeCompare(String(right.first_name || ''));
+        });
+      }
+    }
+
     const summary = rows.reduce(
       (acc, r) => {
         acc[r.status] = (acc[r.status] || 0) + 1;

@@ -67,6 +67,7 @@ export default function Notifications() {
         ? current.filter((entry) => entry.id !== item.id)
         : current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
       setUnreadCount((count) => Math.max(0, count - (item.readAt ? 0 : 1)));
+      window.dispatchEvent(new Event('aurora:notifications-updated'));
       return true;
     } catch (error) {
       toast.error(error.message);
@@ -81,6 +82,7 @@ export default function Notifications() {
         ? []
         : current.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
       setUnreadCount(0);
+      window.dispatchEvent(new Event('aurora:notifications-updated'));
       toast.success('All notifications marked as read.');
     } catch (error) {
       toast.error(error.message);

@@ -100,18 +100,39 @@ export function TypePill({ requestType, label }) {
   );
 }
 
+const HELP_DESK_TIME_ZONE = 'Asia/Kolkata';
+
+function parseHelpdeskDateTime(value) {
+  const normalized = String(value || '').trim().replace(' ', 'T');
+  if (!normalized) return new Date(Number.NaN);
+  const hasTimeZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
+  return new Date(hasTimeZone ? normalized : `${normalized}Z`);
+}
+
 export const fmtDateTime = (value) => {
   if (!value) return '—';
-  const date = new Date(String(value).replace(' ', 'T'));
+  const date = parseHelpdeskDateTime(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: HELP_DESK_TIME_ZONE,
+  });
 };
 
 export const fmtShortDate = (value) => {
   if (!value) return '—';
-  const date = new Date(String(value).replace(' ', 'T'));
+  const date = parseHelpdeskDateTime(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: HELP_DESK_TIME_ZONE,
+  });
 };
 
 export const formatBytes = (bytes) => {
@@ -132,7 +153,7 @@ export const formatHours = (hours) => {
 export const isOverdue = (ticket) =>
   ['open', 'in_progress', 'waiting_for_employee', 'reopened'].includes(ticket?.status) &&
   ticket?.created_at &&
-  Date.now() - new Date(String(ticket.created_at).replace(' ', 'T')).getTime() > 3 * 24 * 60 * 60 * 1000;
+  Date.now() - parseHelpdeskDateTime(ticket.created_at).getTime() > 3 * 24 * 60 * 60 * 1000;
 
 const METRIC_TONES = {
   indigo: 'bg-indigo-50 text-indigo-600',

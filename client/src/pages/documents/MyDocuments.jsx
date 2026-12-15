@@ -6,6 +6,8 @@ import { api, fmtDate } from '../../lib/api';
 import { Button, Card, EmptyState, LoadingBlock, SearchInput, SectionTitle, Select, Progress, StatCard } from '../../components/ui';
 import { DocumentDetailModal, DocumentRow, StatusPill, UploadDocumentModal } from './document-ui';
 
+const EMPLOYEE_HIDDEN_UPLOAD_CATEGORIES = new Set(['relieving-letter', 'experience-letter']);
+
 export default function MyDocuments() {
   const toast = useToast();
   const { user } = useAuth();
@@ -55,6 +57,9 @@ export default function MyDocuments() {
   const requiredDone = required.filter((r) => r.status === 'verified').length;
   const requiredTotal = required.length;
   const completion = requiredTotal ? Math.round((requiredDone / requiredTotal) * 100) : 100;
+  const uploadCategories = user?.role === 'employee'
+    ? categories.filter((category) => !EMPLOYEE_HIDDEN_UPLOAD_CATEGORIES.has(category.slug))
+    : categories;
 
   if (!user?.employeeId) {
     return <EmptyState icon={ShieldAlert} title="No employee record linked" description="Your account is not linked to an employee profile. Contact HR to link your record before uploading documents." />;
@@ -164,7 +169,7 @@ export default function MyDocuments() {
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         onSaved={load}
-        categories={categories}
+        categories={uploadCategories}
         fixedEmployeeId={user.employeeId}
         showDateFields={false}
       />

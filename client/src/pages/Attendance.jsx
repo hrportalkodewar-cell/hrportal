@@ -310,13 +310,17 @@ function EmployeeAttendance({ user }) {
       if (cell.status !== 'present') return total;
       return total + (cell.attendanceStatus === 'half-day' ? 0.5 : 1);
     }, 0);
-    const hours = rows.reduce((a, r) => a + Number(r.work_hours || 0), 0);
+    const workHours = rows
+      .map((row) => Number(row.work_hours))
+      .filter((hours) => Number.isFinite(hours) && hours > 0);
     return {
       rate: workDays.length ? Math.round((attended / workDays.length) * 100) : null,
       attended,
       late: counts.late || 0,
       absent: workDays.filter((cell) => cell.status === 'absent').length,
-      avg: rows.length ? (hours / rows.length).toFixed(1) : '0.0',
+      avg: workHours.length
+        ? (workHours.reduce((total, hours) => total + hours, 0) / workHours.length).toFixed(1)
+        : '0.0',
       total: rows.length,
     };
   }, [calendarCells, rows]);

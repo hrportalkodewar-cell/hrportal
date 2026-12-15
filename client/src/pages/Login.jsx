@@ -331,7 +331,7 @@ export default function Login() {
               </form>
 
               {/* Quick Role Fill Dropdown for Testing */}
-              <div className="mt-4 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md">
+              {/* <div className="mt-4 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md">
                 <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-slate-500">
                   <span className="flex items-center gap-1.5 text-violet-700">
                     <UserCheck size={13} />
@@ -362,7 +362,7 @@ export default function Login() {
                     </option>
                   ))}
                 </Select>
-              </div>
+              </div> */}
             </div>
           </div>
 

@@ -4,7 +4,7 @@ import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
 import { Card, LoadingBlock, SearchInput, Select } from '../../components/ui';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
-import { DocumentDetailModal, EmployeeDocumentsModal, EmployeeFileGrid } from './document-ui';
+import { DocumentDetailModal, EmployeeDocumentsModal, EmployeeFileGrid, UploadDocumentModal } from './document-ui';
 
 export default function PendingVerification() {
   const toast = useToast();
@@ -17,6 +17,8 @@ export default function PendingVerification() {
   const [employeeFile, setEmployeeFile] = useState(null);
   const [selected, setSelected] = useState(null);
   const [docRefresh, setDocRefresh] = useState(0);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadEmployee, setUploadEmployee] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,6 +95,24 @@ export default function PendingVerification() {
         refreshKey={docRefresh}
         onClose={() => setEmployeeFile(null)}
         onOpenDocument={(uid) => setSelected(uid)}
+        onUpload={(employee) => {
+          setUploadEmployee(employee?.employee_id || null);
+          setEmployeeFile(null);
+          setUploadOpen(true);
+        }}
+      />
+      <UploadDocumentModal
+        open={uploadOpen}
+        onClose={() => {
+          setUploadOpen(false);
+          setUploadEmployee(null);
+        }}
+        onSaved={() => {
+          setDocRefresh((value) => value + 1);
+          load();
+        }}
+        categories={categories}
+        fixedEmployeeId={uploadEmployee}
       />
       <DocumentDetailModal
         open={Boolean(selected)}

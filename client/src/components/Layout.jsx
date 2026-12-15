@@ -414,6 +414,12 @@ function Notifications() {
     if (user) refresh();
   }, [user?.id, refresh]);
 
+  useEffect(() => {
+    const syncNotifications = () => refresh();
+    window.addEventListener('aurora:notifications-updated', syncNotifications);
+    return () => window.removeEventListener('aurora:notifications-updated', syncNotifications);
+  }, [refresh]);
+
   const icons = {
     leave: CalendarDays,
     payroll: Wallet,
