@@ -433,6 +433,55 @@ function ManagerDashboard({ data, user, refresh }) {
 /* ------------------------------------------------------------------ */
 /*  Employee view                                                      */
 /* ------------------------------------------------------------------ */
+
+const getCurrentLocation = () =>
+  new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('Geolocation is not supported by your browser.'));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude, accuracy } = position.coords;
+        
+        console.log('Detected GPS:', {
+  latitude,
+  longitude,
+  accuracy,
+});
+        // if (accuracy > 100) {
+        //   reject(
+        //     new Error(
+        //       'GPS accuracy is insufficient. Please try again with a better signal.'
+        //     )
+        //   );
+        //   return;
+        // }
+
+        resolve({ latitude, longitude, accuracy });
+      },
+      (error) => {
+        const messages = {
+          1: 'Location permission denied. Please allow location access.',
+          2: 'Your current location is unavailable. Please try again.',
+          3: 'Location request timed out. Please try again.',
+        };
+
+        reject(
+          new Error(messages[error.code] || 'Unable to detect your location.')
+        );
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    );
+  });
+
+
+
 function EmployeeDashboard({ data, user }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -461,20 +510,43 @@ function EmployeeDashboard({ data, user }) {
         ? 'No attendance records yet'
       : `${my.attended} of ${my.eligibleWorkingDays} eligible days this month`;
 
-  const submitClock = async (isClockingOut) => {
-    setClockOutConfirmOpen(false);
-    setBusy(true);
-    try {
-      const res = await api.post(isClockingOut ? '/attendance/check-out' : '/attendance/check-in');
-      setMy((prev) => ({ ...prev, today: res.record }));
-      if (isClockingOut) toast.compactSuccess(res.message, 'Clocked out');
-      else toast.success(res.message);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setBusy(false);
+ const submitClock = async (isClockingOut) => {
+  setClockOutConfirmOpen(false);
+  setBusy(true);
+
+  try {
+    // Get fresh GPS coordinates
+    const location = await getCurrentLocation();
+
+    console.log('GPS coordinates:', location);
+
+    // Submit attendance with location
+    const endpoint = isClockingOut
+      ? '/attendance/check-out'
+      : '/attendance/check-in';
+
+    const res = await api.post(endpoint, {
+      latitude: location.latitude,
+      longitude: location.longitude,
+      accuracy: location.accuracy,
+    });
+
+    setMy((prev) => ({
+      ...prev,
+      today: res.record,
+    }));
+
+    if (isClockingOut) {
+      toast.compactSuccess(res.message, 'Clocked out');
+    } else {
+      toast.success(res.message);
     }
-  };
+  } catch (err) {
+    toast.error(err.message);
+  } finally {
+    setBusy(false);
+  }
+};
 
   const clock = () => {
     if (checkedIn) setClockOutConfirmOpen(true);

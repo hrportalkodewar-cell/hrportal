@@ -227,6 +227,93 @@ function ManagerAttendance() {
 /* ------------------------------------------------------------------ */
 function EmployeeAttendance({ user }) {
   const toast = useToast();
+
+  const OFFICE = {
+    latitude: 17.726296128062693,
+    longitude: 83.31712589554627,
+    radius: 200,
+  };
+
+  const [location, setLocation] = useState(null);
+  const [locationError, setLocationError] = useState('');
+  const [locating, setLocating] = useState(false);
+
+  const calculateDistance = (latitude, longitude) => {
+    const radians = (degrees) => degrees * Math.PI / 180;
+    const earthRadius = 6371000;
+
+    const lat1 = radians(OFFICE.latitude);
+    const lat2 = radians(latitude);
+    const deltaLat = radians(latitude - OFFICE.latitude);
+    const deltaLon = radians(longitude - OFFICE.longitude);
+
+    const a =
+      Math.sin(deltaLat / 2) ** 2 +
+      Math.cos(lat1) *
+        Math.cos(lat2) *
+        Math.sin(deltaLon / 2) ** 2;
+
+    return earthRadius * 2 *
+      Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  const getCurrentLocation = () =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('Location services are not supported by this browser.'));
+        return;
+      }
+
+      setLocating(true);
+      setLocationError('');
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          const distance = calculateDistance(latitude, longitude);
+
+          if (accuracy > 100) {
+            const message = 'Location accuracy is too low. Please try again outdoors or with better GPS reception.';
+            setLocationError(message);
+            setLocation(null);
+            setLocating(false);
+            reject(new Error(message));
+            return;
+          }
+
+          const result = {
+            latitude,
+            longitude,
+            accuracy,
+            distance: Math.round(distance),
+            inside: distance + accuracy <= OFFICE.radius,
+          };
+
+          setLocation(result);
+          setLocating(false);
+          resolve(result);
+        },
+        (error) => {
+          const messages = {
+            1: 'Location permission denied. Please allow location access in your browser settings.',
+            2: 'Your current location is unavailable. Please try again.',
+            3: 'Location request timed out. Please try again.',
+          };
+
+          const message = messages[error.code] || 'Unable to detect your location.';
+          setLocationError(message);
+          setLocation(null);
+          setLocating(false);
+          reject(new Error(message));
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0,
+        }
+      );
+    });
+
   const [month, setMonth] = useState(currentMonth());
   const [today, setToday] = useState(null);
   const [rows, setRows] = useState([]);
@@ -237,7 +324,9 @@ function EmployeeAttendance({ user }) {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(new Date());
   const [page, setPage] = useState(1);
-
+useEffect(() => {
+  getCurrentLocation().catch(() => {});
+}, []);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
@@ -268,11 +357,42 @@ function EmployeeAttendance({ user }) {
   const checkedIn = Boolean(today?.check_in);
   const checkedOut = Boolean(today?.check_out);
 
+
   const clock = async () => {
-    if (checkedIn && !window.confirm('Are you sure you want to clock out?')) return;
+    if (checkedIn && !window.confirm('Are you sure you want to clock out?')) {
+      return;
+    }
+
+
     setBusy(true);
+
     try {
-      const res = await api.post(checkedIn ? '/attendance/check-out' : '/attendance/check-in');
+      // Always get a fresh location immediately before attendance.
+      const currentLocation = await getCurrentLocation();
+
+      if (!currentLocation.inside) {
+        throw new Error(
+          `You are ${currentLocation.distance} metres away from the office. You must be within 200 metres.`
+        );
+      }
+
+      const endpoint = checkedIn
+        ? '/attendance/check-out'
+        : '/attendance/check-in';
+
+
+      console.log('Location being sent:', {
+  latitude: currentLocation.latitude,
+  longitude: currentLocation.longitude,
+  accuracy: currentLocation.accuracy,
+});
+
+      const res = await api.post(endpoint, {
+        latitude: currentLocation.latitude,
+        longitude: currentLocation.longitude,
+        accuracy: currentLocation.accuracy,
+      });
+
       setToday(res.record);
       toast.success(res.message);
       load();
@@ -282,6 +402,7 @@ function EmployeeAttendance({ user }) {
       setBusy(false);
     }
   };
+
 
   const calendarCells = useMemo(
     () => buildAttendanceCalendar(
@@ -343,6 +464,63 @@ function EmployeeAttendance({ user }) {
         <p className="mt-1 text-[13px] text-slate-500">Clock in, clock out, and keep an eye on your month at a glance.</p>
       </div>
 
+
+
+<div className="rounded-xl border border-slate-200 bg-white p-4">
+  <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex items-center gap-3">
+      <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600">
+        <MapPin size={20} />
+      </div>
+
+      <div>
+        <p className="text-sm font-semibold text-ink-900">
+          Office location verification
+        </p>
+
+        <p className="text-xs text-slate-500">
+          {locating
+            ? 'Detecting your current location...'
+            : locationError
+              ? locationError
+              : location
+                ? location.inside
+                  ? `You are ${location.distance} metres from the office.`
+                  : `You are ${location.distance} metres away. Move closer to the office.`
+                : 'Location permission is required.'}
+        </p>
+      </div>
+    </div>
+
+    <div className="flex items-center gap-2">
+      {location?.inside ? (
+        <span className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+          Inside office radius
+        </span>
+      ) : (
+        <span className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+          Outside / Unverified
+        </span>
+      )}
+
+      <button
+        type="button"
+        onClick={() => getCurrentLocation().catch(() => {})}
+        disabled={locating || busy}
+        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-ink-800 hover:bg-slate-50 disabled:opacity-50"
+      >
+        {locating ? 'Checking...' : 'Refresh location'}
+      </button>
+    </div>
+  </div>
+
+  {location && (
+    <p className="mt-2 text-[11px] text-slate-400">
+      GPS accuracy: approximately {Math.round(location.accuracy)} metres.
+    </p>
+  )}
+</div>
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card className="relative overflow-hidden bg-gradient-to-br from-ink-900 via-ink-800 to-brand-900 p-6 text-white lg:col-span-2">
           <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand-500/25 blur-3xl" />
@@ -368,15 +546,31 @@ function EmployeeAttendance({ user }) {
             </div>
             <button
               onClick={clock}
-              disabled={busy || checkedOut}
-              className={clsx(
-                'flex h-[124px] w-[124px] shrink-0 flex-col items-center justify-center gap-2 self-start rounded-full border border-white/10 text-white transition active:scale-[0.97] disabled:opacity-50 sm:self-center',
-                checkedIn ? 'bg-gradient-to-br from-rose-500 to-orange-500 shadow-lg shadow-rose-500/20' : 'bg-white/10 backdrop-blur hover:bg-white/15'
-              )}
+              // disabled={busy || checkedOut}
+              disabled={busy || checkedOut || !location?.inside || locating}
+             className={clsx(
+  'flex h-[124px] w-[124px] shrink-0 flex-col items-center justify-center gap-2 self-start rounded-full border border-white/10 text-white transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 sm:self-center',
+  checkedIn
+    ? 'bg-gradient-to-br from-rose-500 to-orange-500 shadow-lg shadow-rose-500/20'
+    : 'bg-white/10 backdrop-blur hover:bg-white/15'
+)}
             >
               {busy ? <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : checkedIn ? <LogOut size={24} /> : <LogIn size={24} />}
               <span className="text-[13px] font-bold">{checkedOut ? 'Completed' : checkedIn ? 'Clock out' : 'Clock in'}</span>
-              <span className="text-[10px] text-white/50">{today?.status ? capitalize(today.status) : 'Tap to begin'}</span>
+              {/* <span className="text-[10px] text-white/50">{today?.status ? capitalize(today.status) : 'Tap to begin'}</span> */}
+              <span className="text-[10px] text-white/60">
+  {locating
+    ? 'Checking location...'
+    : !location
+      ? 'Location required'
+      : !location.inside
+        ? 'Outside office radius'
+        : checkedOut
+          ? 'Attendance completed'
+          : checkedIn
+            ? 'Within office radius'
+            : 'Ready to clock in'}
+</span>
             </button>
           </div>
         </Card>

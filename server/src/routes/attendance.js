@@ -8,6 +8,81 @@ import { isAfterAttendanceCutoff } from '../attendance-metrics.js';
 const router = Router();
 router.use(authenticate);
 
+
+const OFFICE_LOCATION = {
+  latitude: 17.726296128062693,
+  longitude: 83.31712589554627,
+  radius: 200,
+  maxAccuracy: 100,
+};
+
+function validateOfficeLocation(body) {
+  const latitude = Number(body?.latitude);
+  const longitude = Number(body?.longitude);
+  const accuracy = Number(body?.accuracy);
+
+  if (
+    body?.latitude == null ||
+    body?.latitude === '' ||
+    body?.longitude == null ||
+    body?.longitude === '' ||
+    body?.accuracy == null ||
+    body?.accuracy === '' ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    !Number.isFinite(accuracy) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180 ||
+    accuracy <= 0
+  ) {
+    console.error('Invalid attendance location payload:', body);
+
+    throw new ApiError(
+      400,
+      'Unable to verify your location. Please enable location access.'
+    );
+  }
+
+  // Keep the rest of your existing accuracy and distance validation here.
+
+  if (accuracy > OFFICE_LOCATION.maxAccuracy) {
+    throw new ApiError(
+      403,
+      'Your location accuracy is insufficient. Please try again with a better GPS signal.'
+    );
+  }
+
+  const radians = (degrees) => (degrees * Math.PI) / 180;
+  const earthRadius = 6371000;
+
+  const lat1 = radians(OFFICE_LOCATION.latitude);
+  const lat2 = radians(latitude);
+  const deltaLat = radians(latitude - OFFICE_LOCATION.latitude);
+  const deltaLon = radians(longitude - OFFICE_LOCATION.longitude);
+
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(lat1) *
+      Math.cos(lat2) *
+      Math.sin(deltaLon / 2) ** 2;
+
+  const distance =
+    earthRadius * 2 *
+    Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  if (distance + accuracy > OFFICE_LOCATION.radius) {
+    throw new ApiError(
+      403,
+      `You are approximately ${Math.round(distance)} metres from the office. You must be within 200 metres to mark attendance.`
+    );
+  }
+
+  return Math.round(distance);
+}
+
+
 const ATTENDANCE_STATUSES = ['present', 'late', 'remote', 'half-day', 'absent'];
 
 const isValidDate = (value) => {
@@ -246,7 +321,11 @@ router.post(
     if (requestedId && requestedId !== req.user.employeeId && !req.permissions.includes('attendance.manage'))
       throw new ApiError(403, 'You can only clock in for yourself.');
     const employeeId = requestedId;
+
+    
+    
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
+    const officeDistance = validateOfficeLocation(req.body);
     const organization = organizationDateTime();
     const date = organization.date;
     const [existing] = await pool.query(
@@ -264,7 +343,12 @@ router.post(
       [employeeId, date, checkIn, status]
     );
     const [rows] = await pool.query(`${SELECT} WHERE a.employee_id = ? AND a.date = ?`, [employeeId, date]);
-    res.status(201).json({ record: rows[0], message: late ? 'Checked in — marked as late.' : 'Checked in. Have a great day!' });
+    // res.status(201).json({ record: rows[0], message: late ? 'Checked in — marked as late.' : 'Checked in. Have a great day!' });
+    res.status(201).json({
+  record: rows[0],
+  distanceFromOffice: officeDistance,
+  message: late ? 'Checked in — marked as late.' : 'Checked in. Have a great day!'
+});
   })
 );
 
@@ -276,7 +360,11 @@ router.post(
     if (requestedId && requestedId !== req.user.employeeId && !req.permissions.includes('attendance.manage'))
       throw new ApiError(403, 'You can only clock out for yourself.');
     const employeeId = requestedId;
+
+   
+
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
+     const officeDistance = validateOfficeLocation(req.body);
     const organization = organizationDateTime();
     const date = organization.date;
     const [rows] = await pool.query(
@@ -298,7 +386,12 @@ router.post(
     );
     if (!result.affectedRows) throw new ApiError(409, 'You have already checked out today.');
     const [updated] = await pool.query(`${SELECT} WHERE a.id = ?`, [rows[0].id]);
-    res.json({ record: updated[0], message: `Checked out. ${workHours}h logged today.` });
+    // res.json({ record: updated[0], message: `Checked out. ${workHours}h logged today.` });
+    res.json({
+  record: updated[0],
+  distanceFromOffice: officeDistance,
+  message: `Checked out. ${workHours}h logged today.`
+});
   })
 );
 
