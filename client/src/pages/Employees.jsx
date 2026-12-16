@@ -724,7 +724,7 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
                   onWheel={(e) => e.currentTarget.blur()}
                   aria-invalid={errorFor('salary') ? 'true' : undefined}
                   aria-describedby={errorFor('salary') ? 'employee-salary-error' : undefined}
-                  placeholder="120000"
+                  placeholder="5000"
                 />
                 <button
                   type="button"

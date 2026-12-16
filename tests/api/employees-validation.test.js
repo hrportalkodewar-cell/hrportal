@@ -162,7 +162,7 @@ describe('employee management', () => {
     ['salary above maximum', { salary: 10000001 }, 'salary'],
     ['non-numeric salary', { salary: 'abc' }, 'salary'],
     ['fractional salary', { salary: '5000.5' }, 'salary'],
-    ['negative salary', { salary: -120000 }, 'salary'],
+    ['negative salary', { salary: -5000 }, 'salary'],
   ])('rejects %s without creating an employee row', async (_label, overrides, field) => {
     const token = await tokenForAdmin();
     poolQuery.mockClear();
@@ -178,7 +178,7 @@ describe('employee management', () => {
   });
 
   it.each([
-    ['120000', 120000],
+    ['5000', 5000],
     ['10000000', 10000000],
   ])('accepts salary boundary %s and a valid phone and name', async (_label, salary) => {
     const token = await tokenForAdmin();

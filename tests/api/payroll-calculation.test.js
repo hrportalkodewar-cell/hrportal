@@ -63,7 +63,7 @@ describe('payroll calculations', () => {
 
   it('uses the full-precision workday ratio when prorating basic pay and allowances', () => {
     const result = calculatePayroll({
-      annualSalary: 120000,
+      annualSalary: 5000,
       prorationFactor: 10 / 22,
       components: { hra: 6000 },
     });

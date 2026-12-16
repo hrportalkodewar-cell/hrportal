@@ -189,7 +189,7 @@ async function mockApi(page, role, { onEmployeeCreate, onLeaveCreate, leaveBalan
             head_name: 'Zoe Nguyen',
             head_color: 'violet',
             employee_count: 2,
-            avg_salary: 120000,
+            avg_salary: 5000,
           }],
         },
       });
@@ -421,19 +421,19 @@ test('Add Employee validates fields, controls salary changes, and submits normal
   await expect(page.getByText('Salary must be between 1,20,000 and 1,00,00,000.')).toBeVisible();
   await salary.focus();
   await expect(salary).toHaveValue('50000');
-  await salary.fill('120000');
+  await salary.fill('5000');
   await page.getByLabel('Start date').focus();
   await expect(salary).toHaveValue('1,20,000');
   await expect(page.getByRole('button', { name: 'Decrease salary' })).toBeDisabled();
   await salary.focus();
-  await expect(salary).toHaveValue('120000');
+  await expect(salary).toHaveValue('5000');
   await page.getByRole('button', { name: 'Increase salary' }).click();
   await expect(salary).toHaveValue('1,25,000');
   await page.getByRole('button', { name: 'Decrease salary' }).click();
   await expect(salary).toHaveValue('1,20,000');
   await expect(page.getByRole('button', { name: 'Decrease salary' })).toBeDisabled();
   await salary.focus();
-  await expect(salary).toHaveValue('120000');
+  await expect(salary).toHaveValue('5000');
   await salary.fill('10000000');
   await page.getByLabel('Start date').focus();
   await expect(salary).toHaveValue('1,00,00,000');
