@@ -29,7 +29,9 @@
     "build": "vite build",
     "start": "npm run migrate:core && node server/src/index.js",
     "preview": "vite preview",
-    "install:all": "npm install"
+    "install:all": "npm install",
+    "cleanup:production": "node server/src/cleanup-production.js",
+    "seed:production": "node server/src/seed-production.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

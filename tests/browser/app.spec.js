@@ -355,6 +355,9 @@ test('Add Employee validates fields, controls salary changes, and submits normal
   const firstName = page.getByLabel('First name');
   const email = page.getByLabel('Work email');
   const initialPassword = page.getByLabel('Initial password');
+  await expect(page.locator('form')).toHaveAttribute('autocomplete', 'off');
+  await expect(email).toHaveAttribute('autocomplete', 'off');
+  await expect(initialPassword).toHaveAttribute('autocomplete', 'new-password');
   await expect(page.locator('#employee-create-login')).toHaveCount(0);
   await expect(email).toHaveAttribute('required', '');
   await expect(initialPassword).toHaveAttribute('required', '');

@@ -594,7 +594,7 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
         </>
       }
     >
-      <form noValidate onSubmit={submit} className="space-y-6">
+      <form noValidate autoComplete="off" onSubmit={submit} className="space-y-6">
         {error && <div className="rounded-xl bg-rose-50 px-4 py-3 text-[12.5px] font-medium text-rose-600">{error}</div>}
 
         <div>
@@ -626,6 +626,7 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
               id="employee-email"
               label="Work email"
               type="email"
+              autoComplete="off"
               maxLength={120}
               required
               nativeRequired
@@ -788,6 +789,7 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
                 <Input
                   label="Initial password"
                   type="password"
+                  autoComplete="new-password"
                   icon={Lock}
                   id="employee-password"
                   required
