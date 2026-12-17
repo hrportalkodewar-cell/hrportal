@@ -1,7 +1,9 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
-import { getChangedEmployeeFields, validateEmployeeForm } from '../../client/src/lib/employee-validation.js';
+import { getChangedEmployeeFields, validateDateOfBirth as validateClientDateOfBirth, validateEmployeeForm } from '../../client/src/lib/employee-validation.js';
+import { departmentEmployeePrefix, nextEmployeeCode } from '../../server/src/services/employees.js';
+import { validateEmployeeInput } from '../../server/src/validators/employee.js';
 
 const { poolQuery, employeeConnection } = vi.hoisted(() => {
   const poolQuery = vi.fn();
@@ -110,6 +112,43 @@ const updateCalls = () =>
   poolQuery.mock.calls.filter(([sql]) => String(sql).startsWith('UPDATE hrm_employees'));
 
 describe('employee management', () => {
+  it('requires an employee to be at least 18 on the current date', () => {
+    const today = new Date(2026, 11, 17);
+    expect(validateClientDateOfBirth('2008-12-17', today)).toBe('');
+    expect(validateClientDateOfBirth('2008-12-18', today)).toBe('Employee must be at least 18 years old.');
+    expect(validateClientDateOfBirth('2026-01-12', today)).toBe('Employee must be at least 18 years old.');
+    expect(validateClientDateOfBirth('2026-02-30', today)).toBe('Enter a valid date of birth.');
+  });
+
+  it('rejects under-18 and invalid birth dates in server validation', () => {
+    const today = new Date(2026, 11, 17);
+    expect(validateEmployeeInput(validEmployee({ date_of_birth: '2008-12-18' }), { today }).errors)
+      .toHaveProperty('date_of_birth', 'Employee must be at least 18 years old.');
+    expect(validateEmployeeInput(validEmployee({ date_of_birth: '2026-02-30' }), { today }).errors)
+      .toHaveProperty('date_of_birth', 'Enter a valid date of birth.');
+    expect(validateEmployeeInput(validEmployee({ date_of_birth: '2008-12-17' }), { today }).errors)
+      .not.toHaveProperty('date_of_birth');
+  });
+
+  it('maps department names to their employee ID prefixes', () => {
+    expect(departmentEmployeePrefix('Interns')).toBe('INT');
+    expect(departmentEmployeePrefix('Managers')).toBe('MAN');
+    expect(departmentEmployeePrefix('HR')).toBe('HRO');
+    expect(departmentEmployeePrefix('Digital Marketing')).toBe('EMP');
+    expect(departmentEmployeePrefix('Technical Team')).toBe('EMP');
+    expect(departmentEmployeePrefix('Voice Process')).toBe('EMP');
+  });
+
+  it('increments IDs independently for each department prefix', async () => {
+    const db = {
+      query: vi.fn()
+        .mockResolvedValueOnce([[{ name: 'Interns' }], []])
+        .mockResolvedValueOnce([[{ maxCode: 7 }], []]),
+    };
+
+    await expect(nextEmployeeCode(db, 3)).resolves.toBe('INT-0008');
+  });
+
   it('counts only current-month start dates in the New this month stat', async () => {
     const token = await tokenForAdmin();
     poolQuery.mockClear();

@@ -72,7 +72,7 @@ const emptyForm = {
   date_of_birth: '',
   address: '',
   city: '',
-  country: 'United States',
+  country: '',
   department_id: '',
   designation: '',
   employment_type: 'full-time',
@@ -88,6 +88,12 @@ const normalizeDate = (value) => {
   if (!value) return '';
   const text = String(value);
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : text.slice(0, 10);
+};
+
+const maxDateOfBirth = () => {
+  const today = new Date();
+  const latestDate = new Date(today.getFullYear() - 18, today.getMonth(), today.getDate());
+  return `${latestDate.getFullYear()}-${String(latestDate.getMonth() + 1).padStart(2, '0')}-${String(latestDate.getDate()).padStart(2, '0')}`;
 };
 
 const employeeFormFromRecord = (record) => ({
@@ -656,7 +662,16 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
               <option value="male">Male</option>
               <option value="other">Other</option>
             </Select>
-            <Input label="Date of birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} />
+            <Input
+              id="employee-date_of_birth"
+              label="Date of birth"
+              type="date"
+              max={maxDateOfBirth()}
+              value={form.date_of_birth}
+              onChange={set('date_of_birth')}
+              onBlur={touchField('date_of_birth')}
+              error={errorFor('date_of_birth')}
+            />
             <Input label="City" value={form.city} onChange={set('city')} placeholder="San Francisco" />
             <Input label="Country" value={form.country} onChange={set('country')} />
             <Input label="Address" wrapperClass="sm:col-span-2" value={form.address} onChange={set('address')} placeholder="123 Market Street" />

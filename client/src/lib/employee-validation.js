@@ -55,6 +55,34 @@ export function validateJoinDate(value) {
   return value ? '' : 'Start date is required.';
 }
 
+export function validateDateOfBirth(value, today = new Date()) {
+  if (!value) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return 'Enter a valid date of birth.';
+
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return 'Enter a valid date of birth.';
+  }
+
+  let age = today.getFullYear() - year;
+  if (
+    today.getMonth() + 1 < month ||
+    (today.getMonth() + 1 === month && today.getDate() < day)
+  ) {
+    age -= 1;
+  }
+  return age >= 18 ? '' : 'Employee must be at least 18 years old.';
+}
+
 export function validatePassword(value) {
   if (!value) return 'Password is required.';
   return value.length >= 8 ? '' : 'Password must be at least 8 characters.';
@@ -65,6 +93,7 @@ export const EMPLOYEE_FORM_VALIDATORS = {
   last_name: validateLastName,
   email: validateEmail,
   phone: validatePhone,
+  date_of_birth: validateDateOfBirth,
   salary: validateSalary,
   designation: validateDesignation,
   join_date: validateJoinDate,

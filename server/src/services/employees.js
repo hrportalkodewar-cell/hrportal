@@ -6,7 +6,7 @@ import { validateEmployeeInput } from '../validators/employee.js';
  * Shared employee creation helpers.
  *
  * Both Employee Management and recruitment conversion use these so the
- * EMP-#### convention and column handling stay in a single place.
+ * department-based ID convention and column handling stay in a single place.
  */
 
 export const EMPLOYEE_FIELDS = [
@@ -20,12 +20,31 @@ export const EMPLOYEE_SELECT = `
   LEFT JOIN hrm_departments d ON d.id = e.department_id
 `;
 
-export async function nextEmployeeCode(db = pool) {
+export function departmentEmployeePrefix(departmentName) {
+  const name = String(departmentName || '').trim().toLowerCase();
+  if (name === 'interns') return 'INT';
+  if (name === 'managers') return 'MAN';
+  if (name === 'hr') return 'HRO';
+  return 'EMP';
+}
+
+export async function nextEmployeeCode(db = pool, departmentId = null) {
+  let departmentName = '';
+  if (departmentId) {
+    const [[department]] = await db.query(
+      'SELECT name FROM hrm_departments WHERE id = ?',
+      [departmentId]
+    );
+    departmentName = department?.name || '';
+  }
+
+  const prefix = departmentEmployeePrefix(departmentName);
   const [[row]] = await db.query(
-    `SELECT COALESCE(MAX(CAST(SUBSTRING(employee_code, 5) AS UNSIGNED)), 1000) AS maxCode
-     FROM hrm_employees WHERE employee_code LIKE 'EMP-%'`
+    `SELECT COALESCE(MAX(CAST(SUBSTRING(employee_code, ?) AS UNSIGNED)), 0) AS maxCode
+     FROM hrm_employees WHERE employee_code LIKE ?`,
+    [prefix.length + 2, `${prefix}-%`]
   );
-  return `EMP-${Number(row.maxCode) + 1}`;
+  return `${prefix}-${String(Number(row?.maxCode || 0) + 1).padStart(4, '0')}`;
 }
 
 export function employeeDuplicateError(err) {
@@ -50,7 +69,7 @@ export async function insertEmployee(db, body = {}) {
     throw new ApiError(400, 'Please correct the highlighted fields.', errors);
   }
 
-  const code = employee.employee_code || (await nextEmployeeCode(db));
+  const code = await nextEmployeeCode(db, employee.department_id);
 
   const values = EMPLOYEE_FIELDS.map((f) => {
     if (employee[f] === undefined || employee[f] === '') return null;

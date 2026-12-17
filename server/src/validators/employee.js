@@ -12,7 +12,36 @@ function isValidSalary(value) {
   return Number.isInteger(parsed) && parsed >= SALARY_MIN && parsed <= SALARY_MAX;
 }
 
-export function validateEmployeeInput(body = {}, { partial = false } = {}) {
+function validateDateOfBirth(value, today = new Date()) {
+  if (value == null || value === '') return '';
+  if (typeof value !== 'string') return 'Enter a valid date of birth.';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return 'Enter a valid date of birth.';
+
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return 'Enter a valid date of birth.';
+  }
+
+  let age = today.getFullYear() - year;
+  if (
+    today.getMonth() + 1 < month ||
+    (today.getMonth() + 1 === month && today.getDate() < day)
+  ) {
+    age -= 1;
+  }
+  return age >= 18 ? '' : 'Employee must be at least 18 years old.';
+}
+
+export function validateEmployeeInput(body = {}, { partial = false, today = new Date() } = {}) {
   const values = Object.fromEntries(
     Object.entries(body).map(([key, value]) => [
       key,
@@ -49,6 +78,11 @@ export function validateEmployeeInput(body = {}, { partial = false } = {}) {
 
   if ((!partial || owns(values, 'phone')) && (!values.phone || !PHONE_RE.test(String(values.phone)))) {
     errors.phone = values.phone ? 'Enter a valid 10-digit phone number.' : 'Phone number is required.';
+  }
+
+  if (!partial || owns(values, 'date_of_birth')) {
+    const dateOfBirthError = validateDateOfBirth(values.date_of_birth, today);
+    if (dateOfBirthError) errors.date_of_birth = dateOfBirthError;
   }
 
   if (!partial || owns(values, 'salary')) {

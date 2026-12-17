@@ -4,6 +4,7 @@ import { asyncHandler, ApiError } from '../utils.js';
 import { authenticate, requireAnyPermission, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
 import { uploadDocumentMiddleware, getDocPath } from '../services/document-storage.js';
+import { nextEmployeeCode } from '../services/employees.js';
 import fs from 'node:fs';
 
 const router = Router();
@@ -421,9 +422,8 @@ router.post(
           offer = offRow;
         }
 
-        // Generate employee code
-        const [[codeRow]] = await conn.query("SELECT COALESCE(MAX(CAST(SUBSTRING(employee_code, 5) AS UNSIGNED)), 100) AS maxCode FROM hrm_employees WHERE employee_code LIKE 'EMP-%'");
-        const employeeCode = `EMP-${String(Number(codeRow.maxCode) + 1).padStart(3, '0')}`;
+        // Generate the department-specific employee code.
+        const employeeCode = await nextEmployeeCode(conn, record.department_id);
 
         const [empRes] = await conn.query(`
           INSERT INTO hrm_employees
