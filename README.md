@@ -751,7 +751,8 @@ The seed script also creates departments, 30 employees, attendance history, leav
 ### Upgrading an existing database
 
 ```bash
-npm run migrate:core           # offboarding, documents, announcements and notifications migrations
+npm run migrate:core           # core feature migrations, including daily timesheets
+npm run migrate:timesheet      # daily employee timesheet table (also included in migrate:core)
 npm run migrate:roles          # roles + permission matrix
 npm run migrate:recruitment    # recruitment tables
 npm run migrate:phase3         # onboarding + offboarding tables

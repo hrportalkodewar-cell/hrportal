@@ -27,8 +27,14 @@ const employee = {
   password_hash: '',
 };
 let attendance;
+let timesheet;
 let checkoutRaces;
 let databaseDateTime;
+const officeLocation = {
+  latitude: 17.726296128062693,
+  longitude: 83.31712589554627,
+  accuracy: 10,
+};
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'aurora-hr-attendance-tests-only-secret';
@@ -44,6 +50,7 @@ beforeEach(() => {
     status: 'present',
     work_hours: 0,
   };
+  timesheet = { id: 91, employee_id: employeeId, work_date: '2026-01-01', content: 'Completed project work.' };
   checkoutRaces = false;
   databaseDateTime = null;
   poolQuery.mockReset();
@@ -63,6 +70,9 @@ beforeEach(() => {
     if (query.startsWith('UPDATE hrm_users SET last_login = NOW()')) return [{ affectedRows: 1 }, []];
     if (query === 'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
       return [attendance ? [{ ...attendance }] : [], []];
+    }
+    if (query === 'SELECT check_out FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
+      return [attendance ? [{ check_out: attendance.check_out }] : [], []];
     }
     if (query === 'SELECT id FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
       return [attendance ? [{ id: attendance.id }] : [], []];
@@ -97,6 +107,24 @@ beforeEach(() => {
     if (query.startsWith('SELECT a.*, e.first_name') && query.includes('WHERE a.id = ?')) {
       return [attendance ? [{ ...attendance }] : [], []];
     }
+    if (query.startsWith('SELECT id FROM hrm_timesheets WHERE employee_id = ? AND work_date = ?')) {
+      return [timesheet ? [{ id: timesheet.id }] : [], []];
+    }
+    if (query.startsWith('SELECT work_date, content, updated_at FROM hrm_timesheets')) {
+      return [timesheet ? [{ work_date: params[1], content: timesheet.content, updated_at: '2026-01-01 09:00:00' }] : [], []];
+    }
+    if (query.startsWith('SELECT work_date, content, created_at, updated_at FROM hrm_timesheets')) {
+      return [timesheet ? [{
+        work_date: timesheet.work_date,
+        content: timesheet.content,
+        created_at: '2026-01-01 09:00:00',
+        updated_at: '2026-01-01 09:00:00',
+      }] : [], []];
+    }
+    if (query.startsWith('INSERT INTO hrm_timesheets')) {
+      timesheet = { id: 91, employee_id: params[0], work_date: params[1], content: params[2] };
+      return [{ affectedRows: 1 }, []];
+    }
     return [[], []];
   });
 });
@@ -121,7 +149,8 @@ describe('attendance check-out', () => {
     try {
       const response = await request(app)
         .post('/api/attendance/check-in')
-        .set('Authorization', `Bearer ${token}`);
+        .set('Authorization', `Bearer ${token}`)
+        .send(officeLocation);
 
       const finishedAt = Date.now();
       expect(response.status).toBe(201);
@@ -144,7 +173,8 @@ describe('attendance check-out', () => {
 
     const response = await request(app)
       .post('/api/attendance/check-out')
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send(officeLocation);
 
     expect(response.status).toBe(400);
     expect(response.body.message).toBe('You need to check in first.');
@@ -158,7 +188,8 @@ describe('attendance check-out', () => {
 
     const response = await request(app)
       .post('/api/attendance/check-out')
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send(officeLocation);
 
     expect(response.status).toBe(200);
     expect(response.body.record.check_out).toBeTruthy();
@@ -167,6 +198,73 @@ describe('attendance check-out', () => {
       String(sql).startsWith('UPDATE hrm_attendance SET check_out = ?')
     );
     expect(updateCall[0]).toContain('check_in IS NOT NULL AND check_out IS NULL');
+    expect(updateCall[0]).toContain('EXISTS');
+    expect(updateCall[0]).toContain('work_date = ?');
+  });
+
+  it('requires a saved timesheet before checking out', async () => {
+    const token = await loginAsEmployee();
+    timesheet = null;
+
+    const response = await request(app)
+      .post('/api/attendance/check-out')
+      .set('Authorization', `Bearer ${token}`)
+      .send(officeLocation);
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/save today’s timesheet/i);
+    expect(poolQuery.mock.calls.some(([sql]) =>
+      String(sql).startsWith('UPDATE hrm_attendance SET check_out = ?')
+    )).toBe(false);
+  });
+
+  it('saves a trimmed timesheet entry for the organization date', async () => {
+    const token = await loginAsEmployee();
+
+    const response = await request(app)
+      .post('/api/attendance/me/timesheet')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: '  Finished the daily report.  ' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.timesheet.content).toBe('Finished the daily report.');
+    expect(response.body.date).toBeTruthy();
+  });
+
+  it('returns all saved timesheets for the employee', async () => {
+    const token = await loginAsEmployee();
+
+    const response = await request(app)
+      .get('/api/attendance/me/timesheets')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.timesheets).toHaveLength(1);
+    expect(response.body.timesheets[0].content).toBe('Completed project work.');
+  });
+
+  it('rejects empty timesheet entries', async () => {
+    const token = await loginAsEmployee();
+
+    const response = await request(app)
+      .post('/api/attendance/me/timesheet')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: '   ' });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('prevents editing the timesheet after checking out', async () => {
+    const token = await loginAsEmployee();
+    attendance.check_out = '17:00:00';
+
+    const response = await request(app)
+      .post('/api/attendance/me/timesheet')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: 'Updated entry' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toMatch(/cannot be changed after you check out/i);
   });
 
   it('returns conflict if the attendance row is already checked out', async () => {
@@ -175,7 +273,8 @@ describe('attendance check-out', () => {
 
     const response = await request(app)
       .post('/api/attendance/check-out')
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send(officeLocation);
 
     expect(response.status).toBe(409);
     expect(response.body.message).toBe('You have already checked out today.');
@@ -187,7 +286,8 @@ describe('attendance check-out', () => {
 
     const response = await request(app)
       .post('/api/attendance/check-out')
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send(officeLocation);
 
     expect(response.status).toBe(409);
     expect(response.body.message).toBe('You have already checked out today.');

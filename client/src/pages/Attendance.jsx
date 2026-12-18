@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  FileText,
   LogIn,
   LogOut,
   MapPin,
@@ -30,6 +31,8 @@ import {
   Segmented,
   Select,
   StatCard,
+  Modal,
+  Textarea,
   capitalize,
 } from '../components/ui';
 import { buildAttendanceCalendar } from '../lib/attendance-calendar';
@@ -316,6 +319,14 @@ function EmployeeAttendance({ user }) {
 
   const [month, setMonth] = useState(currentMonth());
   const [today, setToday] = useState(null);
+  const [todayDate, setTodayDate] = useState(todayISO());
+  const [timesheet, setTimesheet] = useState(null);
+  const [timesheetDraft, setTimesheetDraft] = useState('');
+  const [timesheetOpen, setTimesheetOpen] = useState(false);
+  const [timesheetHistory, setTimesheetHistory] = useState([]);
+  const [timesheetHistoryOpen, setTimesheetHistoryOpen] = useState(false);
+  const [loadingTimesheetHistory, setLoadingTimesheetHistory] = useState(false);
+  const [savingTimesheet, setSavingTimesheet] = useState(false);
   const [rows, setRows] = useState([]);
   const [employeeStartDate, setEmployeeStartDate] = useState(null);
   const [holidays, setHolidays] = useState([]);
@@ -335,11 +346,15 @@ useEffect(() => {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [t, list] = await Promise.all([
+      const [t, list, daySheet] = await Promise.all([
         api.get('/attendance/me/today'),
         api.get(`/attendance?month=${month}`),
+        api.get('/attendance/me/timesheet'),
       ]);
       setToday(t.record);
+      setTodayDate(daySheet.date || t.date || todayISO());
+      setTimesheet(daySheet.timesheet);
+      setTimesheetDraft(daySheet.timesheet?.content || '');
       setRows(list.data || []);
       setEmployeeStartDate(list.employeeStartDate || null);
       setHolidays(list.holidays || []);
@@ -356,9 +371,45 @@ useEffect(() => {
 
   const checkedIn = Boolean(today?.check_in);
   const checkedOut = Boolean(today?.check_out);
+  const hasSavedTimesheet = Boolean(timesheet?.content?.trim());
 
+  const saveTimesheet = async () => {
+    setSavingTimesheet(true);
+    try {
+      const response = await api.post('/attendance/me/timesheet', { content: timesheetDraft });
+      setTimesheet(response.timesheet);
+      setTimesheetDraft(response.timesheet.content);
+      setTimesheetHistory((history) => {
+        const next = history.filter((entry) => entry.work_date !== response.timesheet.work_date);
+        return [response.timesheet, ...next].sort((a, b) => b.work_date.localeCompare(a.work_date));
+      });
+      toast.success(response.message);
+      setTimesheetOpen(false);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingTimesheet(false);
+    }
+  };
+
+  const openTimesheetHistory = async () => {
+    setTimesheetHistoryOpen(true);
+    setLoadingTimesheetHistory(true);
+    try {
+      const response = await api.get('/attendance/me/timesheets');
+      setTimesheetHistory(response.timesheets || []);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoadingTimesheetHistory(false);
+    }
+  };
 
   const clock = async () => {
+    if (checkedIn && !hasSavedTimesheet) {
+      toast.error('Please complete and save today’s timesheet before checking out.');
+      return;
+    }
     if (checkedIn && !window.confirm('Are you sure you want to clock out?')) {
       return;
     }
@@ -547,7 +598,7 @@ useEffect(() => {
             <button
               onClick={clock}
               // disabled={busy || checkedOut}
-              disabled={busy || checkedOut || !location?.inside || locating}
+              disabled={busy || checkedOut || !location?.inside || locating || (checkedIn && !hasSavedTimesheet)}
              className={clsx(
   'flex h-[124px] w-[124px] shrink-0 flex-col items-center justify-center gap-2 self-start rounded-full border border-white/10 text-white transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 sm:self-center',
   checkedIn
@@ -568,7 +619,9 @@ useEffect(() => {
         : checkedOut
           ? 'Attendance completed'
           : checkedIn
-            ? 'Within office radius'
+            ? hasSavedTimesheet
+  ? 'Within office radius'
+  : 'Save time sheet to clock out'
             : 'Ready to clock in'}
 </span>
             </button>
@@ -599,6 +652,38 @@ useEffect(() => {
           </div>
         </Card>
       </div>
+
+      <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="flex items-center gap-3">
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600">
+            <FileText size={19} />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-ink-900">Daily time sheet</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {hasSavedTimesheet
+                ? 'Your work summary is saved for today.'
+                : 'Record the work you completed today before checking out.'}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            icon={FileText}
+            onClick={openTimesheetHistory}
+          >
+            View time sheets
+          </Button>
+          <Button
+            variant={hasSavedTimesheet ? 'secondary' : 'primary'}
+            icon={FileText}
+            onClick={() => setTimesheetOpen(true)}
+          >
+            {checkedOut ? 'View today' : hasSavedTimesheet ? 'View / edit today' : 'Fill time sheet'}
+          </Button>
+        </div>
+      </Card>
 
       <Card className="p-2.5 sm:p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
@@ -725,6 +810,89 @@ useEffect(() => {
           </>
         )}
       </Card>
+
+      <Modal
+        open={timesheetOpen}
+        onClose={() => setTimesheetOpen(false)}
+        title="Daily time sheet"
+        subtitle="Summarize what you worked on today. Save it before checking out."
+        icon={FileText}
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setTimesheetOpen(false)} disabled={savingTimesheet}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={saveTimesheet}
+              loading={savingTimesheet}
+              disabled={!timesheetDraft.trim() || timesheetDraft.length > 5000 || checkedOut}
+            >
+              Save time sheet
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="timesheet-work-date" className="label">Date</label>
+            <input
+              id="timesheet-work-date"
+              type="date"
+              value={timesheet?.work_date || todayDate}
+              readOnly
+              className="input bg-slate-50"
+            />
+          </div>
+          <Textarea
+            id="timesheet-content"
+            label="What did you work on?"
+            placeholder="Describe the tasks, meetings, or progress you made today..."
+            rows={7}
+            maxLength={5000}
+            value={timesheetDraft}
+            onChange={(event) => setTimesheetDraft(event.target.value)}
+            disabled={checkedOut}
+          />
+          <p className="text-right text-xs text-slate-400">{timesheetDraft.length}/5000</p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={timesheetHistoryOpen}
+        onClose={() => setTimesheetHistoryOpen(false)}
+        title="Time sheet history"
+        subtitle="View your saved daily time sheets. Previous entries are read-only."
+        icon={FileText}
+        size="lg"
+      >
+        {loadingTimesheetHistory ? (
+          <LoadingBlock label="Loading time sheets…" />
+        ) : timesheetHistory.length === 0 ? (
+          <EmptyState
+            icon={FileText}
+            title="No time sheets saved"
+            description="Your saved daily time sheets will appear here."
+          />
+        ) : (
+          <div className="max-h-[520px] space-y-3 overflow-y-auto pr-1">
+            {timesheetHistory.map((entry) => (
+              <div key={entry.work_date} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-ink-900">
+                    {fmtDate(`${entry.work_date}T00:00:00`, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
+                  </p>
+                  {entry.work_date === todayDate && (
+                    <Badge status="present">Today</Badge>
+                  )}
+                </div>
+                <p className="whitespace-pre-wrap text-[13px] leading-6 text-slate-700">{entry.content}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

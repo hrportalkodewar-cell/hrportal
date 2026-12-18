@@ -115,13 +115,72 @@ router.get(
   '/me/today',
   requireAnyPermission('attendance.self', 'attendance.manage'),
   asyncHandler(async (req, res) => {
-    if (!req.user.employeeId) return res.json({ record: null });
+    if (!req.user.employeeId) return res.json({ record: null, date: organizationDateTime().date });
     const { date, time } = organizationDateTime();
     const [rows] = await pool.query(
       `${SELECT} WHERE a.employee_id = ? AND a.date = ?`,
       [req.user.employeeId, date]
     );
-    res.json({ record: rows[0] || null, now: time });
+    res.json({ record: rows[0] || null, date, now: time });
+  })
+);
+
+router.get(
+  '/me/timesheet',
+  requireAnyPermission('attendance.self', 'attendance.manage'),
+  asyncHandler(async (req, res) => {
+    const { date } = organizationDateTime();
+    if (!req.user.employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
+    const [rows] = await pool.query(
+      'SELECT work_date, content, updated_at FROM hrm_timesheets WHERE employee_id = ? AND work_date = ?',
+      [req.user.employeeId, date]
+    );
+    res.json({ date, timesheet: rows[0] || null });
+  })
+);
+
+router.get(
+  '/me/timesheets',
+  requireAnyPermission('attendance.self', 'attendance.manage'),
+  asyncHandler(async (req, res) => {
+    if (!req.user.employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
+    const [rows] = await pool.query(
+      'SELECT work_date, content, created_at, updated_at FROM hrm_timesheets WHERE employee_id = ? ORDER BY work_date DESC',
+      [req.user.employeeId]
+    );
+    res.json({ timesheets: rows });
+  })
+);
+
+router.post(
+  '/me/timesheet',
+  requireAnyPermission('attendance.self', 'attendance.manage'),
+  asyncHandler(async (req, res) => {
+    const employeeId = req.user.employeeId;
+    if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
+
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!content) throw new ApiError(400, 'Describe the work you completed today before saving.');
+    if (content.length > 5000) throw new ApiError(400, 'The timesheet entry must be 5,000 characters or fewer.');
+
+    const { date } = organizationDateTime();
+    const [[attendance]] = await pool.query(
+      'SELECT check_out FROM hrm_attendance WHERE employee_id = ? AND date = ?',
+      [employeeId, date]
+    );
+    if (attendance?.check_out) throw new ApiError(409, 'Your timesheet cannot be changed after you check out.');
+
+    await pool.query(
+      `INSERT INTO hrm_timesheets (employee_id, work_date, content)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at = CURRENT_TIMESTAMP`,
+      [employeeId, date, content]
+    );
+    const [[timesheet]] = await pool.query(
+      'SELECT work_date, content, updated_at FROM hrm_timesheets WHERE employee_id = ? AND work_date = ?',
+      [employeeId, date]
+    );
+    res.json({ date, timesheet, message: 'Timesheet saved.' });
   })
 );
 
@@ -374,17 +433,37 @@ router.post(
     if (!rows[0] || !rows[0].check_in) throw new ApiError(400, 'You need to check in first.');
     if (rows[0].check_out) throw new ApiError(409, 'You have already checked out today.');
 
+    const [[timesheet]] = await pool.query(
+      'SELECT id FROM hrm_timesheets WHERE employee_id = ? AND work_date = ? AND CHAR_LENGTH(TRIM(content)) > 0',
+      [employeeId, date]
+    );
+    if (!timesheet) throw new ApiError(400, 'Please complete and save today’s timesheet before checking out.');
+
     const checkOut = organization.time.length === 5 ? `${organization.time}:00` : organization.time;
     const workHours = hoursBetween(rows[0].check_in, checkOut);
     const [result] = await pool.query(
-      'UPDATE hrm_attendance SET check_out = ?, work_hours = ? WHERE id = ? AND check_in IS NOT NULL AND check_out IS NULL',
+      `UPDATE hrm_attendance SET check_out = ?, work_hours = ?
+       WHERE id = ? AND check_in IS NOT NULL AND check_out IS NULL
+         AND EXISTS (
+           SELECT 1 FROM hrm_timesheets
+           WHERE employee_id = ? AND work_date = ? AND CHAR_LENGTH(TRIM(content)) > 0
+         )`,
       [
         checkOut,
         workHours,
         rows[0].id,
+        employeeId,
+        date,
       ]
     );
-    if (!result.affectedRows) throw new ApiError(409, 'You have already checked out today.');
+    if (!result.affectedRows) {
+      const [[savedTimesheet]] = await pool.query(
+        'SELECT id FROM hrm_timesheets WHERE employee_id = ? AND work_date = ? AND CHAR_LENGTH(TRIM(content)) > 0',
+        [employeeId, date]
+      );
+      if (!savedTimesheet) throw new ApiError(400, 'Please complete and save today’s timesheet before checking out.');
+      throw new ApiError(409, 'You have already checked out today.');
+    }
     const [updated] = await pool.query(`${SELECT} WHERE a.id = ?`, [rows[0].id]);
     // res.json({ record: updated[0], message: `Checked out. ${workHours}h logged today.` });
     res.json({
